@@ -1,0 +1,7 @@
+nohup: ignoring input
+Traceback (most recent call last):
+  File "<stdin>", line 46, in <module>
+  File "$PREFIX/lib/python3.14/pathlib/__init__.py", line 1011, in mkdir
+    os.mkdir(self, mode)
+    ~~~~~~~~^^^^^^^^^^^^
+OSError: [Errno 22] Invalid argument: '/mnt/sdcard/heretic2_stage/work_<author>__<repo>_<model>.gguf'

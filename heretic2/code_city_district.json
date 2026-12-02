@@ -1,0 +1,16 @@
+{
+  "schema": "code-city-district-v1",
+  "workbench": "a9-bmad-workbench-v1",
+  "district_id": "heretic2-abliterated-weights",
+  "spatial_tier": "inner-standing",
+  "staging_dir": "/mnt/sdcard/heretic2_stage",
+  "remote_archive": "cloud:heretic2",
+  "blob_chunk_mib": 100,
+  "quarantine_checks": [
+    "gguf_magic_header",
+    "tensor_kv_bounds",
+    "jinja2_ssti_scan",
+    "sha256_manifest_verify"
+  ],
+  "artifacts": []
+}
