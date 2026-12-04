@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MOTION, springCurve, springVars, arrive, arriveAfter } from './spring.js';
+import { MOTION, springCurve, arrive } from './spring.js';
 
 const curve = springCurve();
 
@@ -40,20 +40,13 @@ test('an overdamped spring falls back instead of inventing an overshoot', () => 
   assert.equal(heavy.peak, 1);
 });
 
-test('custom properties carry the same curve to a stylesheet', () => {
-  const vars = springVars();
-  assert.equal(vars['--explorer-spring'], curve.easing);
-  assert.equal(vars['--explorer-spring-dur'], `${curve.duration}ms`);
-});
-
 test('the motion contract keeps its two beats', () => {
   assert.equal(MOTION.beat, 100);
   assert.equal(MOTION.stiffness, 220);
   assert.equal(MOTION.damping, 26);
 });
 
-test('arrival helpers are inert without a DOM or an element', () => {
+test('arrival is inert without a DOM or an element', () => {
   // The module must be importable and callable under node, never throwing on a missing element.
   assert.equal(arrive(null), null);
-  assert.equal(arriveAfter(undefined), null);
 });

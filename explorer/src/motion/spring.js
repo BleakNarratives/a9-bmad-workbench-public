@@ -55,11 +55,6 @@ export function springCurve({ stiffness = 220, damping = 26, mass = 1, samples =
 
 const CURVE = springCurve(MOTION);
 
-/** CSS custom properties, so a plain stylesheet can use the same curve as the JS animations. */
-export function springVars({ easing = CURVE.easing, duration = CURVE.duration } = {}) {
-  return { '--explorer-spring': easing, '--explorer-spring-dur': `${duration}ms` };
-}
-
 const prefersReduced = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -76,11 +71,6 @@ export function arrive(el, { from = 'translateY(-100%)', to = 'none', delay = 0,
     [{ opacity: 0, transform: from }, { opacity: 1, transform: to }],
     { duration: duration ?? CURVE.duration, easing: CURVE.easing, fill, delay }
   );
-}
-
-/** The second, quieter beat: a label behind the loud element, `beat` milliseconds later. */
-export function arriveAfter(el, options = {}) {
-  return arrive(el, { ...options, delay: (options.delay ?? 0) + MOTION.beat });
 }
 
 export default MOTION;
