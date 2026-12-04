@@ -96,6 +96,7 @@
     margin-right: 4px;
   }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   .credit {
     color: var(--muted);
     font-size: 10.5px;
@@ -327,6 +328,7 @@
   <div class="sep"></div>
   <button id="btnPresetStack">Load 5-Layer Stack Template</button>
   <button id="btnToggleTheme">Invert Page Bg</button>
+  <button id="btnZoom" aria-pressed="false" title="show the sheet at true size; the canvas pans">100%</button>
   <div class="sep"></div>
   <button id="btnUndo" title="Ctrl/Cmd+Z">Undo</button>
   <button id="btnRedo" title="Ctrl/Cmd+Shift+Z">Redo</button>
@@ -458,12 +460,14 @@ let zCounter = 10;
 const SHEET_W = 816, SHEET_H = 1056, SHEET_GAP = 28;
 let fitScale = 1;
 let fitPages = -1;
+let zoomActual = false;      // true = 1:1 and let the canvas pan, false = fit the width
 function fitToWidth() {
   const cs = getComputedStyle(canvas);
   const avail = canvas.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   if (!(avail > 0)) return;
   const n = stage.querySelectorAll('.sheet').length;
-  const next = Math.max(0.2, Math.min(1, avail / SHEET_W));
+  // True size exists for reading glyphs the fit scale would soften; it never changes a coordinate.
+  const next = zoomActual ? 1 : Math.max(0.2, Math.min(1, avail / SHEET_W));
   if (Math.abs(next - fitScale) < 0.001 && n === fitPages) return;
   fitScale = next;
   fitPages = n;
@@ -838,6 +842,14 @@ function luminance(hex) {
   const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
+document.getElementById('btnZoom').onclick = () => {
+  zoomActual = !zoomActual;
+  const b = document.getElementById('btnZoom');
+  b.textContent = zoomActual ? 'Fit' : '100%';
+  b.setAttribute('aria-pressed', String(zoomActual));
+  fitPages = -1;             // force the relayout even when the next scale lands on the same number
+  fitToWidth();
+};
 document.getElementById('btnToggleTheme').onclick = () => {
   pushUndo();
   darkPages = !darkPages;
