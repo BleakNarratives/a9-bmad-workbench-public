@@ -618,26 +618,41 @@ function deserialize(data) {
   }
 }
 const UNDO_BUDGET = 8 * 1024 * 1024;   // characters, not bytes: a guard rail, not an exact count
+// Snapshots are plain objects, not strings. `serialize()` already builds a fresh object graph and
+// image data URIs are shared references, so holding one costs a little memory and no stringify —
+// which used to run on every structural edit, megabytes at a time, on the tablet.
+function docSize(doc) {
+  let n = 128;
+  for (const page of doc.pages) for (const b of page) {
+    n += 64;
+    if (typeof b.src === 'string') n += b.src.length;
+    if (typeof b.text === 'string') n += b.text.length;
+  }
+  return n;
+}
 function pushUndo() {
   if (suppressUndo) return;
-  undoStack.push(JSON.stringify(serialize()));
+  const doc = serialize();
+  undoStack.push({ doc, bytes: docSize(doc) });
   redoStack.length = 0;
   // Image blocks carry data URIs, so sixty snapshots can be hundreds of megabytes on a tablet.
-  let held = undoStack.reduce((n, s) => n + s.length, 0);
+  let held = undoStack.reduce((n, e) => n + e.bytes, 0);
   while (undoStack.length > UNDO_LIMIT || (held > UNDO_BUDGET && undoStack.length > 1)) {
-    held -= undoStack.shift().length;
+    held -= undoStack.shift().bytes;
   }
   scheduleDraft();
 }
 function undo() {
   if (!undoStack.length) return;
-  redoStack.push(JSON.stringify(serialize()));
-  deserialize(JSON.parse(undoStack.pop()));
+  const doc = serialize();
+  redoStack.push({ doc, bytes: docSize(doc) });
+  deserialize(undoStack.pop().doc);
 }
 function redo() {
   if (!redoStack.length) return;
-  undoStack.push(JSON.stringify(serialize()));
-  deserialize(JSON.parse(redoStack.pop()));
+  const doc = serialize();
+  undoStack.push({ doc, bytes: docSize(doc) });
+  deserialize(redoStack.pop().doc);
 }
 document.addEventListener('keydown', (e) => {
   const mod = e.metaKey || e.ctrlKey;
@@ -771,7 +786,10 @@ function makeInteractive(block) {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       if (moved) { clampIntoSheet(block); syncInspector(block); swallowCompatClick(block); }
+      gestureActive = false;
+      if (draftDirty) scheduleDraft();   // the write that was deferred during the gesture
     }
+    gestureActive = true;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -796,7 +814,10 @@ function makeInteractive(block) {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       if (moved) { clampSize(block); syncInspector(block); swallowCompatClick(block); }
+      gestureActive = false;
+      if (draftDirty) scheduleDraft();
     }
+    gestureActive = true;
     window.addEventListener('pointermove', onResize);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -1073,6 +1094,8 @@ document.getElementById('btnExportMd').onclick = () => {
 // Save / Load JSON project
 document.getElementById('btnSaveJson').onclick = () => {
   downloadFile('layout.folio.json', JSON.stringify(serialize(), null, 2), 'application/json');
+  clearDraft();               // the file on disk is newer than any draft from here on
+  draftTooBig = false;
 };
 document.getElementById('btnLoadJson').onclick = () => document.getElementById('jsonInput').click();
 document.getElementById('jsonInput').onchange = (e) => {
@@ -1094,6 +1117,7 @@ document.getElementById('jsonInput').onchange = (e) => {
     }
     pushUndo();               // only once the file has proven it can be opened
     deserialize(parsed);
+    clearDraft();               // an opened project supersedes the draft it replaced
     const outside = blocksOutsideSheet();
     if (outside) {
       flashHint(`${outside} block${outside === 1 ? ' sits' : 's sit'} outside the sheet and will not print. Drag ${outside === 1 ? 'it' : 'them'} back in.`);
@@ -1349,7 +1373,11 @@ applySidebar();
 // drag. The pristine template is not a draft worth offering back, so the writer is armed only
 // after the first load has finished.
 const DRAFT_DB = 'foliolite.drafts', DRAFT_STORE = 'drafts', DRAFT_KEY = 'current';
+// Past this, a draft write is a multi-second structured clone on the tablet — worse than no
+// recovery at all. The tool says so once and leaves the file to the operator.
+const DRAFT_MAX = 12 * 1024 * 1024;
 let draftArmed = false, draftDirty = false, draftTimer = 0, draftWarned = false, pendingDraft = null;
+let draftTooBig = false, draftWriting = Promise.resolve(), gestureActive = false;
 
 function openDraftDB() {
   return new Promise((resolve, reject) => {
@@ -1372,21 +1400,45 @@ function draftStore(mode, fn) {
 function scheduleDraft() {
   if (!draftArmed) return;
   draftDirty = true;
+  if (gestureActive) return;   // never serialize mid-drag; the release reschedules
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(writeDraft, 1200);
+  draftTimer = setTimeout(writeDraft, 1500);
 }
-async function writeDraft() {
+function writeDraft() {
   if (!draftDirty) return;
   draftDirty = false;
-  try {
-    const doc = JSON.stringify(serialize());
-    await draftStore('readwrite', s => s.put({ savedAt: Date.now(), doc }, DRAFT_KEY));
-  } catch (err) {
-    if (!draftWarned) {
-      draftWarned = true;
-      flashHint('Autosave is unavailable in this browser — save the .folio.json yourself.');
+  const doc = serialize();
+  const bytes = docSize(doc) + 256;
+  if (bytes > DRAFT_MAX) {
+    if (!draftTooBig) {
+      draftTooBig = true;
+      flashHint('This sheet is too large to autosave — save the .folio.json.');
     }
+    return;
   }
+  // Stored as an object: IndexedDB structured-clones it, so no JSON.stringify runs in the edit
+  // path, and one write is queued behind another instead of racing it.
+  draftWriting = draftWriting
+    .catch(() => {})
+    .then(() => draftStore('readwrite', s => s.put({ savedAt: Date.now(), doc }, DRAFT_KEY)))
+    .catch(() => {
+      draftDirty = true;      // the edit is not on disk yet; the next idle retries it
+      if (!draftWarned) {
+        draftWarned = true;
+        flashHint('Autosave is unavailable in this browser — save the .folio.json yourself.');
+      }
+    });
+}
+// A saved or opened project supersedes any draft. Without this, a sheet saved five minutes before
+// reloading is offered its own older draft, and the operator restores stale work over good work.
+function clearDraft() {
+  draftDirty = false;
+  clearTimeout(draftTimer);
+  pendingDraft = null;
+  restoreEl.hidden = true;
+  draftWriting = draftWriting.catch(() => {})
+    .then(() => draftStore('readwrite', s => s.delete(DRAFT_KEY)));
+  return draftWriting.catch(() => {});
 }
 // A page being hidden gets one last write: mobile browsers rarely come back to finish a timer.
 document.addEventListener('visibilitychange', () => { if (document.hidden && draftDirty) writeDraft(); });
@@ -1395,10 +1447,12 @@ const restoreEl = document.getElementById('restore');
 async function offerDraft() {
   let rec;
   try { rec = await draftStore('readonly', s => s.get(DRAFT_KEY)); } catch { return; }
-  if (!rec || typeof rec.doc !== 'string' || !rec.savedAt) return;
-  let parsed;
-  try { parsed = JSON.parse(rec.doc); } catch { return; }
-  if (projectProblem(parsed)) return;
+  if (!rec || rec.doc == null || !rec.savedAt) return;   // objects now; strings are older drafts
+  let parsed = rec.doc;
+  if (typeof rec.doc === 'string') {          // drafts written before they became objects
+    try { parsed = JSON.parse(rec.doc); } catch { return; }
+  }
+  if (!parsed || typeof parsed !== 'object' || projectProblem(parsed)) return;
   pendingDraft = parsed;
   const when = new Date(rec.savedAt);
   document.getElementById('restoreText').textContent =
