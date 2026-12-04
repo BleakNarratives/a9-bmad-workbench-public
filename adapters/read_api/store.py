@@ -32,6 +32,11 @@ Binding that to the workbench ``core/`` read use cases is the next step. It is a
 T-AMD1-2 (parity), -3 (coverage honesty) and -4 (stale projection) need: none of them can pass
 without real state.
 
+:class:`fixture_store.ReportFixtureStore` binds the same contract to the committed
+``fixtures/a9-report.json`` so those three claims are executable before the canonical store
+arrives. It is a rehearsal: passing against a file someone typed is not passing against ``core/``,
+and D-10's gate is unchanged by it.
+
 Python floor 3.11 (AMD-1 §10 Q3): no 3.12+ syntax or APIs.
 """
 

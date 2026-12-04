@@ -45,6 +45,7 @@ Read in this order. Every document builds on the one above it.
 | [`adapters/read_api/server.py`](adapters/read_api/server.py) | AD-11's twelve routes, the provenance envelope, the `GET`/`HEAD`/`OPTIONS` allowlist, `405` + error envelope for everything else, AD-12 headers. |
 | [`adapters/read_api/__main__.py`](adapters/read_api/__main__.py) | `python3 -m adapters.read_api [--port N] [--expose --token-file PATH]`. |
 | [`adapters/read_api/test_read_api.py`](adapters/read_api/test_read_api.py) | 36 `unittest` contract tests, including all twelve routes through the success path: `python3 -m unittest adapters.read_api.test_read_api -v`. |
+| [`adapters/read_api/test_fixture_contract.py`](adapters/read_api/test_fixture_contract.py) | 13 tests that rehearse T-AMD1-2 (route half), T-AMD1-3 and T-AMD1-4 through the real HTTP envelope against [`fixtures/a9-report.json`](adapters/read_api/fixtures/a9-report.json). **Not the D-10 gate** — see the fixture README. |
 
 Green: **T-AMD1-1** (verb allowlist, no store write surface, read-only SQLite handle), **T-AMD1-5**
 (default bind `127.0.0.1`, `exposure: loopback` in meta), **T-AMD1-6** (`--expose` refuses without a
@@ -52,6 +53,14 @@ Green: **T-AMD1-1** (verb allowlist, no store write surface, read-only SQLite ha
 through the success path against `StubBoundStore`, which pins the contract in `store.py`'s docstring
 — but a stub is not evidence: T-AMD1-2/-3/-4 still need the store bound to `core/`, and T-AMD1-7/-8
 need a bundle that does not exist yet.
+
+What *is* runnable today is a rehearsal: `adapters/read_api/fixtures/a9-report.json` is a committed
+device report, and `test_fixture_contract.py` runs 13 tests against it through the same routes —
+ordering and counts, caps reported beside the lists they capped, an absent root reported absent,
+and a stale projection carried in the envelope rather than served as current. T-AMD1-2's terminal
+half is skipped by name because a fixture has no terminal search to compare against. **A fixture is
+a file someone typed; it is not the gate.** Passing these tests does not satisfy D-10, and the
+`/api/v1/meta` response says `store: fixture` so a screenshot cannot be mistaken for one.
 
 ## The device report (`a9-report.json`)
 
@@ -70,7 +79,7 @@ than interrogated. Field guide and device rules: [`GEMINI.md`](GEMINI.md).
 | --- | --- |
 | [`tools/foliolite/index.html`](tools/foliolite/index.html) | **FolioLite** — a single-file visual document composer for assembling the brief's sheets: free-positioned blocks, a tagged `.folio.json` project (`"format": "folio/1"`, tagless files read as v1), a debounced IndexedDB draft offered back after a reload, a text-only `.md` export that names the pictures it leaves behind, and print-to-PDF. Loads an `a9-report.json` as one district section per database (or scanned root), each with a render-sized hole, without touching the project format. No framework, no build step, no network, no store, so `D-9`/`D-10` do not gate it (`D-17`). Narrow screens get the inspector as a drawer; the credit stays on screen and never prints onto a sheet. |
 
-**Checks.** `scripts/test-motion.sh` runs both motion suites in one command — `explorer/src/motion/spring.test.mjs` and the parity pin at `tools/foliolite/spring.parity.test.mjs` — and exits non-zero if FolioLite's inlined constant drifts from the module.
+**Checks.** `scripts/test-motion.sh` runs both motion suites in one command — `explorer/src/motion/spring.test.mjs` and the parity pin at `tools/foliolite/spring.parity.test.mjs` — and exits non-zero if FolioLite's inlined constant drifts from the module. `./scripts/print-proof.sh` renders the sheet with a local Chrome, reads the PDF it produced and fails on anything but US Letter, the expected page count and a full-page `#0b0e14` bleed; with no Chrome on the machine it exits 2 and says it did not run, rather than passing.
 
 ## Not vendored here (located on the A9, 2026-12-04 audit)
 

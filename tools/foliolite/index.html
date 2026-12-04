@@ -1472,6 +1472,9 @@ function loadStackTemplate(resetUndo = false) {
   if (resetUndo) { undoStack = []; redoStack = []; }
 }
 document.getElementById('btnPresetStack').onclick = () => loadStackTemplate(false);
+// `?dark=1` opens straight into the dark artifact — the state the print proof asserts. It is a URL
+// state, not a test hook: the same flag a bookmark would carry.
+if (new URLSearchParams(location.search).get('dark') === '1') darkPages = true;
 loadStackTemplate(true);
 draftArmed = true;          // from here on, a structural edit is worth offering back after a reload
 offerDraft();
