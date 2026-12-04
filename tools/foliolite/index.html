@@ -106,11 +106,20 @@
   }
   .credit strong { color: var(--text); }
   .scrim {
-    display: none;
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.55);
     z-index: 25;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 220ms ease-out, visibility 0s linear 220ms;
+  }
+  body.sidebar-open .scrim {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 260ms ease-out;
   }
   /* Narrow screens, i.e. the Tab A9 held upright: the inspector becomes a drawer over the canvas
      instead of a column that eats a third of a viewport which cannot spare it. */
@@ -123,7 +132,8 @@
       width: 288px;
       z-index: 30;
       transform: translateX(-100%);
-      transition: transform 0.18s ease;
+      /* the Meboard spring, inlined by the motion block below */
+      transition: transform var(--spring-dur, 420ms) var(--spring, ease-out);
       box-shadow: 8px 0 24px rgba(0, 0, 0, 0.5);
     }
     body.sidebar-open aside { transform: none; }
@@ -297,6 +307,10 @@
     .block { border: none !important; box-shadow: none !important; }
     /* keep the dark page theme in the PDF instead of letting the browser drop it */
     html, body, .sheet { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+  /* Motion is a courtesy: drop it for anyone who asks. */
+  @media (prefers-reduced-motion: reduce) {
+    aside, .scrim { transition-duration: 1ms !important; }
   }
 </style>
 </head>
@@ -874,6 +888,33 @@ function downloadFile(name, content, mime) {
   a.download = name;
   a.click();
 }
+// --- motion ----------------------------------------------------------------------------------
+// The Meboard landing page's pulse, at this scale: a single damped spring (stiffness 220, damping
+// 26, so zeta = 0.88 and it arrives instead of bouncing), sampled into a CSS linear() easing so the
+// browser animates it natively rather than through a timer. Two beats 100 ms apart, and nothing
+// that runs on its own: no loops, no idle drift, no hover bob.
+function springCurve({ stiffness = 220, damping = 26, mass = 1, samples = 48 } = {}) {
+  const w0 = Math.sqrt(stiffness / mass);
+  const zeta = damping / (2 * Math.sqrt(stiffness * mass));
+  if (zeta >= 1) return { easing: 'ease-out', duration: 420 };
+  const wd = w0 * Math.sqrt(1 - zeta * zeta);
+  const at = t => 1 - Math.exp(-zeta * w0 * t) *
+    (Math.cos(wd * t) + (zeta * w0 / wd) * Math.sin(wd * t));
+  let settle = 0.4;
+  for (let t = 0; t < 2; t += 0.005) if (Math.abs(1 - at(t)) > 0.0015) settle = t;
+  const duration = Math.round((settle + 0.06) * 1000);
+  const span = duration / 1000;
+  const stops = [];
+  for (let i = 0; i <= samples; i++) stops.push(+at((span * i) / samples).toFixed(4));
+  stops[0] = 0;
+  return { easing: `linear(${stops.join(', ')})`, duration };
+}
+const SPRING = springCurve();
+const BEAT = 100;                  // the gap between the loud element and the quiet one
+const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
+document.documentElement.style.setProperty('--spring', SPRING.easing);
+document.documentElement.style.setProperty('--spring-dur', SPRING.duration + 'ms');
+
 // Transient message in the header; on narrow screens the warn state overrides the hidden hint.
 const hintEl = document.querySelector('.hint');
 const hintDefault = hintEl.textContent;
@@ -881,6 +922,15 @@ let hintTimer = null;
 function flashHint(msg) {
   hintEl.textContent = msg;
   hintEl.classList.add('warn');
+  // Drops in from its own height, like the bap: loud, once, then gone.
+  if (!REDUCED.matches) {
+    hintEl.getAnimations().forEach(a => a.cancel());
+    hintEl.animate(
+      [{ opacity: 0, transform: 'translateY(-100%)' }, { opacity: 1, transform: 'none' }],
+      // 'backwards', not 'both': the arrival must not leave a fill holding the last frame.
+      { duration: SPRING.duration, easing: SPRING.easing, fill: 'backwards' }
+    );
+  }
   clearTimeout(hintTimer);
   hintTimer = setTimeout(() => {
     hintEl.textContent = hintDefault;
@@ -896,7 +946,8 @@ function applySidebar() {
   const narrow = NARROW.matches;
   document.body.classList.toggle('sidebar-open', sidebarOpen && narrow);
   document.body.classList.toggle('sidebar-collapsed', !sidebarOpen && !narrow);
-  scrim.style.display = sidebarOpen && narrow ? 'block' : 'none';
+  scrim.style.display = '';
+  // Open/closed is the body class; the scrim fades and the panel springs, both from CSS.
   document.getElementById('btnSidebar').setAttribute('aria-expanded', String(sidebarOpen));
 }
 document.getElementById('btnSidebar').onclick = () => { sidebarOpen = !sidebarOpen; applySidebar(); };
@@ -956,6 +1007,26 @@ function loadStackTemplate() {
   suppressUndo = false;
   undoStack = [];   // the template is the starting point, not an edit to undo
   redoStack = [];
+  announceTemplate();
+}
+// The sheet is the loud element and the page badge is the quiet one, BEAT apart. The stagger sits
+// at 0/100 ms rather than Meboard's 100/200 ms so the page is never briefly empty over the canvas.
+function announceTemplate() {
+  if (REDUCED.matches) return;
+  stage.querySelectorAll('.sheet').forEach(page => {
+    page.getAnimations().forEach(a => a.cancel());
+    page.animate(
+      [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }],
+      { duration: SPRING.duration, easing: SPRING.easing, fill: 'backwards' }
+    );
+    const badge = page.querySelector('.sheet-badge');
+    if (!badge) return;
+    badge.getAnimations().forEach(a => a.cancel());
+    badge.animate(
+      [{ opacity: 0 }, { opacity: 0.45 }],
+      { duration: 320, easing: SPRING.easing, fill: 'backwards', delay: BEAT }
+    );
+  });
 }
 document.getElementById('btnPresetStack').onclick = loadStackTemplate;
 loadStackTemplate();
