@@ -260,6 +260,25 @@
   @media screen {
     .block.selected { z-index: 9999 !important; }
   }
+  /* Draft recovery. Fixed to the viewport and never part of a sheet, so it cannot print. */
+  .restore {
+    /* Below the scrim (20) and the drawer (25): when the inspector is open it is the thing on
+       screen, and a recovery prompt must never sit on top of a field the operator is editing. */
+    position: fixed; left: 14px; bottom: 14px; z-index: 15;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    max-width: min(92vw, 460px); padding: 11px 13px;
+    background: #111827; color: #f9fafb; border: 1px solid rgba(248, 250, 252, 0.16);
+    border-radius: 10px; box-shadow: 0 18px 40px rgba(2, 6, 23, 0.45);
+    font-size: 12.5px; line-height: 1.4;
+  }
+  .restore[hidden] { display: none; }
+  .restore button {
+    background: rgba(248, 250, 252, 0.1); color: #f9fafb;
+    border: 1px solid rgba(248, 250, 252, 0.2); border-radius: 7px;
+    padding: 6px 10px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .restore button#btnRestore { background: var(--accent); border-color: var(--accent); color: #04121b; }
+  @media print { .restore { display: none !important; } }
   .block-text {
     padding: 6px 8px;
     outline: none;
@@ -356,6 +375,11 @@
   <button class="primary" onclick="window.print()">Print / Save PDF</button>
   <span class="hint">click a block to select · click again to type</span>
 </header>
+<div class="restore" id="restore" role="status" hidden>
+  <span id="restoreText">Unsaved draft found.</span>
+  <button id="btnRestore">Restore</button>
+  <button id="btnDiscardDraft">Discard</button>
+</div>
 <div class="workspace">
   <div class="scrim" id="scrim"></div>
   <aside id="inspector">
@@ -526,8 +550,11 @@ function selectBlock(el) {
 // --- undo -----------------------------------------------------------------------------------
 // Snapshot-based: the project format already describes everything on the page, so it is also the
 // undo format. Cheapest correct thing that survives a delete.
+const FORMAT = 'folio/1';
 function serialize() {
-  const data = { darkPages, pages: [] };
+  // The tag is written from day one. A file without one is still folio/1 — that is the only shape
+  // this tool ever emitted — but a tag lets a later build refuse or migrate instead of guessing.
+  const data = { format: FORMAT, darkPages, pages: [] };
   canvas.querySelectorAll('.sheet').forEach(s => {
     const blocks = [...s.querySelectorAll('.block')].map(b => {
       const base = {
@@ -556,10 +583,20 @@ function serialize() {
 }
 // A project is validated before the stage is touched. Clearing first and parsing after is how a
 // malformed file silently replaces the operator's document with an empty page.
-function isProject(value) {
-  return !!value && typeof value === 'object' && Array.isArray(value.pages)
-    && value.pages.every(page => Array.isArray(page));
+// null when the file can be opened; a sentence for the operator when it cannot. A missing tag is
+// folio/1 (every file before the tag existed has that shape); an unknown tag is refused rather
+// than half-read, because a later format may mean something else by the same keys.
+function projectProblem(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return 'not a project file';
+  if (value.format != null && value.format !== FORMAT) {
+    return `written as ${String(value.format).slice(0, 24)}, this build reads ${FORMAT}`;
+  }
+  if (!Array.isArray(value.pages) || !value.pages.every(page => Array.isArray(page))) {
+    return 'no pages array';
+  }
+  return null;
 }
+function isProject(value) { return projectProblem(value) === null; }
 function deserialize(data) {
   if (!isProject(data)) return false;
   suppressUndo = true;
@@ -577,6 +614,7 @@ function deserialize(data) {
     return true;
   } finally {
     suppressUndo = false;
+    scheduleDraft();
   }
 }
 const UNDO_BUDGET = 8 * 1024 * 1024;   // characters, not bytes: a guard rail, not an exact count
@@ -589,6 +627,7 @@ function pushUndo() {
   while (undoStack.length > UNDO_LIMIT || (held > UNDO_BUDGET && undoStack.length > 1)) {
     held -= undoStack.shift().length;
   }
+  scheduleDraft();
 }
 function undo() {
   if (!undoStack.length) return;
@@ -610,6 +649,20 @@ document.addEventListener('keydown', (e) => {
 });
 document.getElementById('btnUndo').onclick = undo;
 document.getElementById('btnRedo').onclick = redo;
+// Typing had no undo entry of its own: a burst either rode on an unrelated snapshot or was simply
+// unrecoverable. One entry per burst, closed by 700 ms of idle or by leaving the block.
+let typingSession = false, typingTimer = 0;
+function beginTyping() {
+  if (typingSession) {
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(endTyping, 700);
+    return;
+  }
+  typingSession = true;
+  pushUndo();
+  typingTimer = setTimeout(endTyping, 700);
+}
+function endTyping() { typingSession = false; clearTimeout(typingTimer); }
 
 // --- inspector sync -------------------------------------------------------------------------
 function rgbToHex(rgb) {
@@ -654,6 +707,29 @@ function syncInspector(el) {
 }
 
 // --- block interaction -----------------------------------------------------------------------
+// Print clips at the sheet box, so a block outside it is a block that silently does not exist on
+// paper. Drags and resizes are pulled back in on release. (SHEET_W/SHEET_H are the fit constants.)
+function clampIntoSheet(block) {
+  const maxX = Math.max(0, SHEET_W - block.offsetWidth);
+  const maxY = Math.max(0, SHEET_H - block.offsetHeight);
+  block.style.left = Math.min(Math.max(0, Math.round(block.offsetLeft)), maxX) + 'px';
+  block.style.top = Math.min(Math.max(0, Math.round(block.offsetTop)), maxY) + 'px';
+}
+function clampSize(block) {
+  const maxW = Math.max(40, SHEET_W - block.offsetLeft);
+  const maxH = Math.max(24, SHEET_H - block.offsetTop);
+  block.style.width = Math.min(Math.round(block.offsetWidth), maxW) + 'px';
+  block.style.height = Math.min(Math.round(block.offsetHeight), maxH) + 'px';
+}
+function blocksOutsideSheet() {
+  let n = 0;
+  stage.querySelectorAll('.block').forEach(b => {
+    if (b.offsetLeft < 0 || b.offsetTop < 0 ||
+        b.offsetLeft + b.offsetWidth > SHEET_W + 0.5 ||
+        b.offsetTop + b.offsetHeight > SHEET_H + 0.5) n++;
+  });
+  return n;
+}
 function makeInteractive(block) {
   const handle = document.createElement('div');
   handle.className = 'resize-handle';
@@ -694,7 +770,7 @@ function makeInteractive(block) {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      if (moved) swallowCompatClick(block);
+      if (moved) { clampIntoSheet(block); syncInspector(block); swallowCompatClick(block); }
     }
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -719,7 +795,7 @@ function makeInteractive(block) {
       window.removeEventListener('pointermove', onResize);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      if (moved) swallowCompatClick(block);
+      if (moved) { clampSize(block); syncInspector(block); swallowCompatClick(block); }
     }
     window.addEventListener('pointermove', onResize);
     window.addEventListener('pointerup', onUp);
@@ -746,6 +822,11 @@ function addTextBlock(page, opts = {}) {
   inner.style.lineHeight = opts.line ?? '1.5';
   inner.style.color = opts.color ?? (darkPages ? '#f3f4f6' : '#111827');
   inner.style.textAlign = opts.align ?? 'left';
+  // One undo entry per typing burst. `beforeinput` runs before the DOM changes, so the snapshot is
+  // the text as it was; the idle timer (or leaving the block) closes the burst.
+  inner.addEventListener('beforeinput', beginTyping);
+  inner.addEventListener('input', scheduleDraft);
+  inner.addEventListener('blur', endTyping);
   block.appendChild(inner);
   makeInteractive(block);
   page.appendChild(block);
@@ -842,10 +923,22 @@ canvas.addEventListener('drop', (e) => {
     reader.readAsDataURL(file);
   });
 });
-// Inspector Controls — snapshot on focus so a whole typing burst is one undo step.
-document.getElementById('inspector').addEventListener('focusin', () => pushUndo());
+// Inspector Controls — one snapshot per field session. This used to push on every `focusin`, so
+// tabbing through six fields spent six of the sixty undo slots and evicted real edits.
+let propSession = false;
+function beginPropEdit() {
+  if (propSession) return;
+  propSession = true;
+  pushUndo();
+}
+const inspectorEl = document.getElementById('inspector');
+inspectorEl.addEventListener('focusout', (e) => {
+  if (e.relatedTarget && inspectorEl.contains(e.relatedTarget)) return;
+  propSession = false;
+});
 function updateSelectedText(fn) {
   if (!selectedBlock || selectedBlock.dataset.type !== 'text') return;
+  beginPropEdit();
   fn(selectedBlock.querySelector('.block-text'));
 }
 document.getElementById('propFont').onchange = (e) => updateSelectedText(t => t.style.fontFamily = e.target.value);
@@ -867,9 +960,18 @@ document.getElementById('propAlign').onchange = (e) => updateSelectedText(t => t
     if (e.target.value === '') return;      // "" + "px" was silently ignored before
     const n = Number(e.target.value);
     if (!Number.isFinite(n)) return;
-    // The same floors the drag-resize uses: a typed 0 used to save a 2 px sliver that reloads.
-    const floor = axis === 'W' ? 40 : axis === 'H' ? 24 : -100000;
-    const v = Math.max(floor, Math.round(n)) + 'px';
+    // The same floors the drag path uses, plus the sheet edge: a typed 0 used to save a 2 px
+    // sliver, and a block pushed past 816 x 1056 simply is not on the printed page.
+    const maxX = Math.max(0, SHEET_W - selectedBlock.offsetWidth);
+    const maxY = Math.max(0, SHEET_H - selectedBlock.offsetHeight);
+    const maxW = Math.max(40, SHEET_W - selectedBlock.offsetLeft);
+    const maxH = Math.max(24, SHEET_H - selectedBlock.offsetTop);
+    let v;
+    if (axis === 'X') v = Math.min(Math.max(0, Math.round(n)), maxX) + 'px';
+    if (axis === 'Y') v = Math.min(Math.max(0, Math.round(n)), maxY) + 'px';
+    if (axis === 'W') v = Math.min(Math.max(40, Math.round(n)), maxW) + 'px';
+    if (axis === 'H') v = Math.min(Math.max(24, Math.round(n)), maxH) + 'px';
+    beginPropEdit();
     if (axis === 'X') selectedBlock.style.left = v;
     if (axis === 'Y') selectedBlock.style.top = v;
     if (axis === 'W') selectedBlock.style.width = v;
@@ -878,10 +980,14 @@ document.getElementById('propAlign').onchange = (e) => updateSelectedText(t => t
   };
 });
 document.getElementById('propFit').onchange = (e) => {
-  if (selectedBlock?.dataset.type === 'image') selectedBlock.querySelector('img').style.objectFit = e.target.value;
+  if (selectedBlock?.dataset.type !== 'image') return;
+  beginPropEdit();
+  selectedBlock.querySelector('img').style.objectFit = e.target.value;
 };
 document.getElementById('propRadius').oninput = (e) => {
-  if (selectedBlock?.dataset.type === 'image') selectedBlock.style.borderRadius = e.target.value + 'px';
+  if (selectedBlock?.dataset.type !== 'image') return;
+  beginPropEdit();
+  selectedBlock.style.borderRadius = e.target.value + 'px';
 };
 document.getElementById('btnFront').onclick = () => {
   if (!selectedBlock) return;
@@ -923,9 +1029,13 @@ document.getElementById('btnToggleTheme').onclick = () => {
     if (!darkPages && lum > 0.75) t.style.color = '#111827';
   });
 };
-// Export .md — images travel as data URIs so the Markdown is actually self-contained.
+// Export .md — text is portable, embedded pictures are not. An image block holds a data URI that
+// would be megabytes of base64 inside the .md, which no viewer renders and no human can read, so
+// it is named as omitted and the reader is pointed at the PDF. A linked (http) picture still
+// exports as an ordinary Markdown image.
 document.getElementById('btnExportMd').onclick = () => {
   const lines = [];
+  let omitted = 0;
   canvas.querySelectorAll('.sheet').forEach((s, idx) => {
     lines.push(`<!-- Page ${idx + 1} -->`);
     [...s.querySelectorAll('.block')]
@@ -933,14 +1043,32 @@ document.getElementById('btnExportMd').onclick = () => {
       .forEach(b => {
         if (b.dataset.type === 'text') {
           lines.push(b.querySelector('.block-text').innerText.trim(), '');
+          return;
+        }
+        const img = b.querySelector('img');
+        const src = img && img.getAttribute('src') ? img.getAttribute('src') : '';
+        if (!src) {
+          lines.push(`<!-- empty image block ${b.offsetWidth}x${b.offsetHeight} -->`, '');
+        } else if (/^data:/i.test(src)) {
+          omitted++;
+          lines.push(
+            `<!-- image omitted: it lives inside the .folio.json, not in this file ` +
+            `(page ${idx + 1}, block ${b.offsetLeft}x${b.offsetTop} ${b.offsetWidth}x${b.offsetHeight}) -->`, ''
+          );
         } else {
-          const img = b.querySelector('img');
-          const src = img && img.getAttribute('src') ? img.getAttribute('src') : '';
-          lines.push(src ? `![image](${src})` : `<!-- empty image block ${b.offsetWidth}x${b.offsetHeight} -->`, '');
+          lines.push(`![image](${src})`, '');
         }
       });
   });
-  downloadFile('document.md', lines.join('\n'), 'text/markdown');
+  const note = omitted
+    ? `> **${omitted} image block${omitted === 1 ? ' is' : 's are'} not in this file.** FolioLite keeps ` +
+      `pictures inside the .folio.json; this export writes text only. Use **Print / Save PDF** ` +
+      `for the page as composed.\n`
+    : null;
+  downloadFile('document.md', (note ? [note, ...lines] : lines).join('\n'), 'text/markdown');
+  if (omitted) {
+    flashHint(`${omitted} image block${omitted === 1 ? '' : 's'} not included in the .md — the note at the top says where they are.`);
+  }
 };
 // Save / Load JSON project
 document.getElementById('btnSaveJson').onclick = () => {
@@ -959,12 +1087,17 @@ document.getElementById('jsonInput').onchange = (e) => {
       flashHint('That file is not JSON — the sheet is unchanged.');
       return;
     }
-    if (!isProject(parsed)) {
-      flashHint('That is not a .folio.json project — the sheet is unchanged.');
+    const problem = projectProblem(parsed);
+    if (problem) {
+      flashHint(`Not opened: ${problem}. The sheet is unchanged.`);
       return;
     }
     pushUndo();               // only once the file has proven it can be opened
     deserialize(parsed);
+    const outside = blocksOutsideSheet();
+    if (outside) {
+      flashHint(`${outside} block${outside === 1 ? ' sits' : 's sit'} outside the sheet and will not print. Drag ${outside === 1 ? 'it' : 'them'} back in.`);
+    }
   };
   r.readAsText(f);
 };
@@ -1210,6 +1343,83 @@ document.addEventListener('keydown', (e) => {
 NARROW.addEventListener('change', () => { sidebarOpen = !NARROW.matches; applySidebar(); });
 applySidebar();
 
+// --- draft autosave --------------------------------------------------------------------------
+// A document tool that loses the sheet to a reload is not a document tool. The draft lives in
+// IndexedDB (localStorage's ~5 MB cap is one photograph), written on an idle timer, never during a
+// drag. The pristine template is not a draft worth offering back, so the writer is armed only
+// after the first load has finished.
+const DRAFT_DB = 'foliolite.drafts', DRAFT_STORE = 'drafts', DRAFT_KEY = 'current';
+let draftArmed = false, draftDirty = false, draftTimer = 0, draftWarned = false, pendingDraft = null;
+
+function openDraftDB() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) { reject(new Error('no IndexedDB')); return; }
+    const req = indexedDB.open(DRAFT_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(DRAFT_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function draftStore(mode, fn) {
+  return openDraftDB().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(DRAFT_STORE, mode);
+    const req = fn(tx.objectStore(DRAFT_STORE));
+    tx.oncomplete = () => { db.close(); resolve(req ? req.result : undefined); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+    tx.onabort = () => { db.close(); reject(tx.error); };
+  }));
+}
+function scheduleDraft() {
+  if (!draftArmed) return;
+  draftDirty = true;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(writeDraft, 1200);
+}
+async function writeDraft() {
+  if (!draftDirty) return;
+  draftDirty = false;
+  try {
+    const doc = JSON.stringify(serialize());
+    await draftStore('readwrite', s => s.put({ savedAt: Date.now(), doc }, DRAFT_KEY));
+  } catch (err) {
+    if (!draftWarned) {
+      draftWarned = true;
+      flashHint('Autosave is unavailable in this browser — save the .folio.json yourself.');
+    }
+  }
+}
+// A page being hidden gets one last write: mobile browsers rarely come back to finish a timer.
+document.addEventListener('visibilitychange', () => { if (document.hidden && draftDirty) writeDraft(); });
+
+const restoreEl = document.getElementById('restore');
+async function offerDraft() {
+  let rec;
+  try { rec = await draftStore('readonly', s => s.get(DRAFT_KEY)); } catch { return; }
+  if (!rec || typeof rec.doc !== 'string' || !rec.savedAt) return;
+  let parsed;
+  try { parsed = JSON.parse(rec.doc); } catch { return; }
+  if (projectProblem(parsed)) return;
+  pendingDraft = parsed;
+  const when = new Date(rec.savedAt);
+  document.getElementById('restoreText').textContent =
+    `Unsaved draft from ${when.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+  restoreEl.hidden = false;
+}
+document.getElementById('btnRestore').onclick = () => {
+  if (!pendingDraft) return;
+  restoreEl.hidden = true;
+  undoStack = [];
+  redoStack = [];
+  const doc = pendingDraft;
+  pendingDraft = null;
+  if (deserialize(doc)) flashHint('Draft restored. Save it as a .folio.json when you are ready.');
+};
+document.getElementById('btnDiscardDraft').onclick = () => {
+  restoreEl.hidden = true;
+  pendingDraft = null;
+  draftStore('readwrite', s => s.delete(DRAFT_KEY)).catch(() => {});
+};
+
 // Load pre-arranged 5-Layer Stack Template
 function loadStackTemplate(resetUndo = false) {
   pushUndo();
@@ -1263,6 +1473,8 @@ function loadStackTemplate(resetUndo = false) {
 }
 document.getElementById('btnPresetStack').onclick = () => loadStackTemplate(false);
 loadStackTemplate(true);
+draftArmed = true;          // from here on, a structural edit is worth offering back after a reload
+offerDraft();
 
 // The canvas is the only thing that knows how wide it is; watch it rather than guess.
 if ('ResizeObserver' in window) new ResizeObserver(fitToWidth).observe(canvas);
