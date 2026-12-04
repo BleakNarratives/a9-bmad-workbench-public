@@ -9,9 +9,9 @@ updated: 2026-11-25
 
 ## 0. Document Purpose
 
-This PRD defines V1 requirements for an internal, personal-build workbench that helps a solo developer inventory and navigate a large, scattered codebase on modest hardware. It builds on the [product brief](../brief-prototype-ecosystem/brief-prototype-ecosystem.md), its [source archaeology addendum](../brief-prototype-ecosystem/addendum.md), and the [prototype landscape research](../../prototype-ecosystem/prototype-ecosystem-landscape.md). User decisions made for this PRD supersede earlier assumptions in those drafts: terminal/CLI is primary; browser is secondary and read-only; scan baselines are `~` and `/mnt/sdcard/r26` on a 4 GB Android device; provenance includes read-only change detection plus a write gate for supported agent CLI wrappers.
+This PRD defines V1 requirements for an internal, personal-build workbench that helps a solo developer inventory and navigate a large, scattered codebase on modest hardware. It builds on the product brief, its source archaeology addendum, and the prototype landscape research (**not vendored in this repository** — all three are confirmed present on the A9 under `~/_bmad-output/`; see [`README.md`](../../README.md) for device paths). User decisions made for this PRD supersede earlier assumptions in those drafts: terminal/CLI is primary; browser is secondary and read-only; scan baselines are `~` and `/mnt/sdcard/r26` on a 4 GB Android device; provenance includes read-only change detection plus a write gate for supported agent CLI wrappers.
 
-This document specifies user-visible capabilities and measurable outcomes. The [PRD addendum](addendum.md) records data format choices, implementation constraints, source notes, and unresolved engineering questions. It does not claim the existing prototypes already meet these requirements.
+This document specifies user-visible capabilities and measurable outcomes. The [PRD addendum](prd-addendum.md) records data format choices, implementation constraints, source notes, and unresolved engineering questions. It does not claim the existing prototypes already meet these requirements.
 
 ## 1. Vision
 
@@ -165,7 +165,7 @@ From the terminal, the operator can inspect scan comparisons, Provenance Events,
 
 ### 4.4 Secondary Read-Only Browser View
 
-The browser view offers a visual way to inspect the local inventory, while the terminal remains the primary and complete V1 interface.
+The browser view offers a visual way to inspect the local inventory, while the terminal remains the primary and complete V1 interface. *(Surface scope amended by [AMD-1](architecture-amendment-01-explorer-surface.md); the read-only guarantee in FR-12 is unchanged and reaffirmed.)*
 
 #### FR-12: Browse the Shared Local Index
 
@@ -180,7 +180,7 @@ The operator can open a browser view that reads the same SQLite index and JSONL 
 
 ### 5.1 Runtime and Platform
 
-- **NFR-1 — Dependency policy:** The primary scan, index, search, Terminal Map, comparison, and write-gate functions run using Python’s standard library only. The browser view must not require a third-party Python package. **[OPEN: minimum Python version to confirm.]**
+- **NFR-1 — Dependency policy:** The primary scan, index, search, Terminal Map, comparison, and write-gate functions run using Python’s standard library only. The browser view must not require a third-party Python package. **[OPEN: minimum Python version to confirm.]** *(Presentation clause amended 2026-12-04 by [AMD-1](architecture-amendment-01-explorer-surface.md): the Explorer view layer may use a build-time JavaScript toolchain, and the runtime process remains standard-library. The amendment is `proposed`; this clause binds until it is `adopted`.)*
 - **NFR-2 — Target platforms:** The product must run on the user’s Android Termux device and the chosen Chromebook Python environment. Platform-specific behavior and unavailable filesystem features must be reported rather than silently treated as success.
 - **NFR-3 — Offline behavior:** Core scanning, indexing, search, and terminal navigation work without network access. **[ASSUMPTION: all V1 state remains local and no telemetry or source paths are uploaded.]**
 

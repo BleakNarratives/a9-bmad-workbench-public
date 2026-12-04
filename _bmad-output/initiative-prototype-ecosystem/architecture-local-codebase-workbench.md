@@ -11,8 +11,9 @@ updated: 2026-11-25
 binds: [R1, R2, R3, R4, R5, R6]
 sources:
   - _bmad-output/initiative-prototype-ecosystem/initiative-prototype-ecosystem.md
-  - _bmad-output/initiative-prototype-ecosystem/prd-local-codebase-workbench/prd-local-codebase-workbench.md
-  - _bmad-output/initiative-prototype-ecosystem/prd-local-codebase-workbench/addendum.md
+  - _bmad-output/initiative-prototype-ecosystem/prd-local-codebase-workbench.md
+  - _bmad-output/initiative-prototype-ecosystem/prd-addendum.md
+  - _bmad-output/initiative-prototype-ecosystem/architecture-amendment-01-explorer-surface.md
 ---
 
 # Architecture Spine — Local Codebase Workbench
@@ -80,17 +81,19 @@ flowchart LR
 - **Prevents:** A secondary view becoming a second inventory owner or adding a network-facing mutation route.
 - **Rule:** The terminal adapter owns scan, status, search/history, navigation, comparison, and provenance interactions. Search is case-insensitive substring matching over basename/path, sorted by normalized path with count and pagination; empty results are explicit. Project view shows its path and immediate children; deeper navigation is path-based. Partial/stale state is labeled; output works without color or a wide display. The browser serves read-only queries over the same SQLite state and current JSONL projection, binds only to `127.0.0.1`, and exposes no mutation or agent-run endpoint. Loss of the browser does not reduce CLI capability.
 
+> **Superseded 2026-12-04 by [AMD-1](architecture-amendment-01-explorer-surface.md).** AD-7 remains the binding text until that amendment is `adopted`. AD-10 replaces the two-surface split; AD-12 replaces the loopback-only clause. The read-only, same-state and no-mutation rules above carry forward unchanged into AD-14.
+
 ### AD-8 — Benchmark measures the same versioned workload [ADOPTED]
 
 - **Binds:** R6
 - **Prevents:** A scan-speed claim that omits memory, changes its workload between runs, or compares unlike cache/index states.
 - **Rule:** Provide a standard-library benchmark command with one child process per Root. Measure wall time with `time.perf_counter_ns()` and peak RSS with `resource.getrusage(resource.RUSAGE_SELF).ru_maxrss`; normalize and record units for Android/Linux. Record the resolved Roots, profile version/exclusions, device/runtime, observed files, coverage/errors, and first-index versus repeat-scan mode. A “first” run is not claimed to flush the OS page cache. Do not set pass/fail time or RSS thresholds until the owner records baseline results.
 
-### AD-9 — Local deployment owns local state and explicit platform limits
+### AD-9 — Local deployment owns local state and explicit platform limits [adopted; loopback clause superseded by AMD-1 AD-12]
 
 - **Binds:** R1, R3–R6
 - **Prevents:** State being placed on a removable scan target, a browser listener being exposed to the LAN, or platform limitations being hidden as success.
-- **Rule:** Run as a local Termux/Chromebook Python process with no required hosted service. Keep the database, JSONL projection, config, and reports in one per-user workbench data directory, resolved from `XDG_DATA_HOME` or `~/.local/share/local-codebase-workbench`, outside removable scanned roots; if it lies under a configured Root, exclude and report it. Bind browser serving to loopback only. Core scans/search/navigation work offline; model-backed Codex sessions may require provider connectivity. Report Android storage permission and unavailable sandbox/resource measurement as explicit degraded states.
+- **Rule:** Run as a local Termux/Chromebook Python process with no required hosted service. Keep the database, JSONL projection, config, and reports in one per-user workbench data directory, resolved from `XDG_DATA_HOME` or `~/.local/share/local-codebase-workbench`, outside removable scanned roots; if it lies under a configured Root, exclude and report it. Bind browser serving to loopback by default; exposure beyond loopback is governed by AMD-1 AD-12 (explicit `--expose`, `0600` token file, same-origin only). Core scans/search/navigation work offline; model-backed Codex sessions may require provider connectivity. Report Android storage permission and unavailable sandbox/resource measurement as explicit degraded states.
 
 ## Consistency Conventions
 
@@ -171,3 +174,9 @@ flowchart TD
 - **Status:** Adopted on Samsung Tab A9 Termux.
 - **AD-6:** valet wrapper detected; Android kernel lacks root namespace isolation -> Codex adapter gated advisory-only per AD-6.
 - **AD-7:** Localhost-only binding verified (`127.0.0.1:45751`).
+
+## Amendment Register
+
+| Amendment | Title | Amends | Status | Date |
+| --- | --- | --- | --- | --- |
+| AMD-1 | [Workbench Explorer Surface](architecture-amendment-01-explorer-surface.md) | Supersedes AD-7 and AD-9's loopback clause; supersedes the PRD NFR-1 presentation clause for the view layer only; extends AD-1/AD-2 with AD-11; adds AD-10, AD-12, AD-13, AD-14. Reaffirms AD-3–AD-6, AD-8, AD-9 state-location clause and FR-12. | **proposed** — awaiting product-owner sign-off | 2026-12-04 |

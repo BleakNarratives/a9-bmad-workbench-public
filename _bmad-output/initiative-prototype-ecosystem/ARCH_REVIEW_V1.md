@@ -22,3 +22,6 @@ Summary of completed architecture checks (AD-1 through AD-9).
 - **AD-6 Sandbox Gate:** valet wrapper detected; Android kernel lacks root namespace isolation -> Codex adapter gated advisory-only per AD-6
 - **AD-7 Loopback Bind:** Passed (`127.0.0.1:45751`)
 - **AD-8 Benchmark Baseline:** `wall_ms=55.61 ms`, `ru_maxrss=12908 KB`
+
+## AMD-1 Review Status (2026-12-04)
+- **AMD-1 (Explorer Surface):** `proposed` — NOT reviewed by this gate. Supersedes AD-7 and AD-9's loopback clause; adds AD-10–AD-14. Requires product-owner sign-off and a fresh review pass before the Explorer is built. See `architecture-amendment-01-explorer-surface.md` §6 for its acceptance tests.

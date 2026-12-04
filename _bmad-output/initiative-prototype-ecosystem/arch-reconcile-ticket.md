@@ -1,7 +1,7 @@
 ---
 type: architecture-ticket-reconciliation
 ticket: _bmad-output/initiative-prototype-ecosystem/initiative-prototype-ecosystem.md
-architecture: _bmad-output/initiative-prototype-ecosystem/architecture-local-codebase-workbench/architecture-local-codebase-workbench.md
+architecture: _bmad-output/initiative-prototype-ecosystem/architecture-local-codebase-workbench.md
 date: 2026-11-25
 ---
 
