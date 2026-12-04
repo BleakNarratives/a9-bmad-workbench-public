@@ -319,7 +319,6 @@
       break-after: page;
     }
     #stage .sheet:last-child { page-break-after: auto; break-after: auto; }
-    .sheet:last-child { page-break-after: auto; break-after: auto; }
     .block { border: none !important; box-shadow: none !important; }
     /* keep the dark page theme in the PDF instead of letting the browser drop it */
     html, body, .sheet { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -555,7 +554,14 @@ function serialize() {
   });
   return data;
 }
+// A project is validated before the stage is touched. Clearing first and parsing after is how a
+// malformed file silently replaces the operator's document with an empty page.
+function isProject(value) {
+  return !!value && typeof value === 'object' && Array.isArray(value.pages)
+    && value.pages.every(page => Array.isArray(page));
+}
 function deserialize(data) {
+  if (!isProject(data)) return false;
   suppressUndo = true;
   try {
     stage.innerHTML = '';
@@ -568,15 +574,21 @@ function deserialize(data) {
       });
     });
     selectBlock(null);
+    return true;
   } finally {
     suppressUndo = false;
   }
 }
+const UNDO_BUDGET = 8 * 1024 * 1024;   // characters, not bytes: a guard rail, not an exact count
 function pushUndo() {
   if (suppressUndo) return;
   undoStack.push(JSON.stringify(serialize()));
-  if (undoStack.length > UNDO_LIMIT) undoStack.shift();
   redoStack.length = 0;
+  // Image blocks carry data URIs, so sixty snapshots can be hundreds of megabytes on a tablet.
+  let held = undoStack.reduce((n, s) => n + s.length, 0);
+  while (undoStack.length > UNDO_LIMIT || (held > UNDO_BUDGET && undoStack.length > 1)) {
+    held -= undoStack.shift().length;
+  }
 }
 function undo() {
   if (!undoStack.length) return;
@@ -663,6 +675,9 @@ function makeInteractive(block) {
     const origY = block.offsetTop;
     let moved = false;
     function onMove(ev) {
+      // A click that was lost outside the window (notification shade, app switch) would otherwise
+      // leave the block glued to a pointer that is no longer down.
+      if (ev.pointerType === 'mouse' && ev.buttons === 0) { onUp(); return; }
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
       if (!moved) {
@@ -679,7 +694,7 @@ function makeInteractive(block) {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      if (moved) swallowCompatClick();
+      if (moved) swallowCompatClick(block);
     }
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -694,6 +709,7 @@ function makeInteractive(block) {
     const origH = block.offsetHeight;
     let moved = false;
     function onResize(ev) {
+      if (ev.pointerType === 'mouse' && ev.buttons === 0) { onUp(); return; }
       if (!moved) { moved = true; pushUndo(); }
       block.style.width = Math.max(40, origW + (ev.clientX - startX) / fitScale) + 'px';
       block.style.height = Math.max(24, origH + (ev.clientY - startY) / fitScale) + 'px';
@@ -703,7 +719,7 @@ function makeInteractive(block) {
       window.removeEventListener('pointermove', onResize);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      if (moved) swallowCompatClick();
+      if (moved) swallowCompatClick(block);
     }
     window.addEventListener('pointermove', onResize);
     window.addEventListener('pointerup', onUp);
@@ -764,10 +780,14 @@ canvas.addEventListener('pointerdown', () => selectBlock(null));
 
 // A touch drag that ends over the text would otherwise drop a caret into it on the compat click.
 // Mouse is left exactly as it was: this only ever runs for a non-mouse pointer that moved.
-function swallowCompatClick() {
-  const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
-  window.addEventListener('click', eat, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener('click', eat, true), 700);
+function swallowCompatClick(block) {
+  const eat = (ev) => {
+    if (!block.contains(ev.target)) return;   // a tap on the toolbar is not this gesture's click
+    ev.preventDefault();
+    ev.stopPropagation();
+  };
+  window.addEventListener('click', eat, true);
+  setTimeout(() => window.removeEventListener('click', eat, true), 400);
 }
 document.getElementById('btnAddPage').onclick = () => { pushUndo(); createPage(); };
 document.getElementById('btnDelPage').onclick = () => {
@@ -845,11 +865,16 @@ document.getElementById('propAlign').onchange = (e) => updateSelectedText(t => t
   document.getElementById('prop' + axis).oninput = (e) => {
     if (!selectedBlock) return;
     if (e.target.value === '') return;      // "" + "px" was silently ignored before
-    const v = e.target.value + 'px';
+    const n = Number(e.target.value);
+    if (!Number.isFinite(n)) return;
+    // The same floors the drag-resize uses: a typed 0 used to save a 2 px sliver that reloads.
+    const floor = axis === 'W' ? 40 : axis === 'H' ? 24 : -100000;
+    const v = Math.max(floor, Math.round(n)) + 'px';
     if (axis === 'X') selectedBlock.style.left = v;
     if (axis === 'Y') selectedBlock.style.top = v;
     if (axis === 'W') selectedBlock.style.width = v;
     if (axis === 'H') selectedBlock.style.height = v;
+    syncInspector(selectedBlock);
   };
 });
 document.getElementById('propFit').onchange = (e) => {
@@ -927,8 +952,19 @@ document.getElementById('jsonInput').onchange = (e) => {
   if (!f) return;
   const r = new FileReader();
   r.onload = (ev) => {
-    pushUndo();
-    deserialize(JSON.parse(ev.target.result));
+    let parsed;
+    try {
+      parsed = JSON.parse(ev.target.result);
+    } catch (err) {
+      flashHint('That file is not JSON — the sheet is unchanged.');
+      return;
+    }
+    if (!isProject(parsed)) {
+      flashHint('That is not a .folio.json project — the sheet is unchanged.');
+      return;
+    }
+    pushUndo();               // only once the file has proven it can be opened
+    deserialize(parsed);
   };
   r.readAsText(f);
 };
@@ -953,56 +989,76 @@ function fmtBytes(n) {
 function baseName(p) {
   return String(p || '').split('/').filter(Boolean).pop() || '';
 }
-function districtsFrom(report) {
-  const list = Array.isArray(report && report.districts) && report.districts.length
-    ? { source: 'districts', rows: report.districts }
-    : Array.isArray(report && report.databases && report.databases.entries) && report.databases.entries.length
-      ? { source: 'databases.entries', rows: report.databases.entries }
-      : Array.isArray(report && report.roots) && report.roots.length
-        ? { source: 'roots', rows: report.roots }
-        : null;
-  if (!list) return { source: null, items: [] };
+const DISTRICT_CAP = 60;   // ten pages; a 3,000-row report otherwise freezes the tab for 15 s
 
-  const items = list.rows.map((row, i) => {
-    if (list.source === 'districts') {
+// Numbers arrive as numbers from a9_report.py, but a re-serialised report can carry "217088", and
+// Number.isFinite("217088") is false — which used to print a district that looked empty.
+function num(v) {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+// One line per label: a newline in a district id used to push the text over the next block.
+function oneLine(v) {
+  return String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+}
+function districtsFrom(report) {
+  const rowsOf = (value) => (Array.isArray(value) ? value : []).filter(r => r && typeof r === 'object');
+  const candidates = [
+    ['districts', rowsOf(report && report.districts)],
+    ['databases.entries', rowsOf(report && report.databases && report.databases.entries)],
+    ['roots', rowsOf(report && report.roots)]
+  ];
+  const found = candidates.find(([, rows]) => rows.length);
+  if (!found) return { source: null, items: [], total: 0, capped: false };
+  const [source, rows] = found;
+
+  const items = rows.map((row, i) => {
+    const path = String(row.path || row.staging_dir || '').trim();
+    if (source === 'districts') {
       const checks = Array.isArray(row.quarantine_checks) ? row.quarantine_checks.length : null;
       const artifacts = Array.isArray(row.artifacts) ? row.artifacts.length : null;
       return {
-        name: row.district_id || row.name || `district ${i + 1}`,
-        path: row.staging_dir || row.path || '',
-        facts: [row.spatial_tier, checks === null ? null : `${checks} quarantine checks`,
+        name: oneLine(row.district_id || row.name) || `district ${i + 1}`,
+        path: String(row.staging_dir || row.path || '').trim(),
+        facts: [oneLine(row.spatial_tier) || null, checks === null ? null : `${checks} quarantine checks`,
           artifacts === null ? null : `${artifacts} artifacts`]
       };
     }
-    if (list.source === 'databases.entries') {
+    if (source === 'databases.entries') {
+      const tables = num(row.tables_total);
       return {
-        name: baseName(row.path) || `database ${i + 1}`,
-        path: row.path || '',
+        name: oneLine(baseName(path)) || `database ${i + 1}`,
+        path,
         facts: [
-          Number.isFinite(row.tables_total)
-            ? `${row.tables_total} table${row.tables_total === 1 ? '' : 's'}`
-            : null,
-          fmtBytes(row.bytes),
-          row.owner || null,
-          row.mode || null,
-          row.error ? `error: ${row.error}` : null
+          tables === null ? null : `${tables} table${tables === 1 ? '' : 's'}`,
+          fmtBytes(num(row.bytes)),
+          oneLine(row.owner) || null,
+          oneLine(row.mode) || null,
+          row.error ? `error: ${oneLine(row.error)}` : null
         ]
       };
     }
+    const matches = num(row.matches);
+    const shown = num(row.shown);
     return {
-      name: baseName(row.path) || row.path || `root ${i + 1}`,
-      path: row.path || '',
+      name: oneLine(baseName(path)) || oneLine(path) || `root ${i + 1}`,
+      path,
       // An absent root says why once; the report's own note is the honest sentence for it.
       facts: row.exists === false
-        ? [row.note || 'absent']
+        ? [oneLine(row.note) || 'absent']
         : [
-            Number.isFinite(row.matches) ? `${row.matches} matches` : null,
-            row.truncated ? `capped at ${row.shown}` : null,
-            row.note || null
+            matches === null ? null : `${matches} matches`,
+            row.truncated ? `capped at ${shown === null ? '?' : shown}` : null,
+            oneLine(row.note) || null
           ]
     };
   });
-  return { source: list.source, items };
+  return {
+    source,
+    items: items.slice(0, DISTRICT_CAP),
+    total: items.length,
+    capped: items.length > DISTRICT_CAP
+  };
 }
 function buildReportSheet(report, found) {
   pushUndo();
@@ -1011,11 +1067,16 @@ function buildReportSheet(report, found) {
   try {
     stage.innerHTML = '';
     const meta = report.report || {};
-    const title = `${found.items.length} district${found.items.length === 1 ? '' : 's'}`;
+    const models = report.models ? num(report.models.found) : null;
+    const title = found.capped
+      ? `${found.items.length} of ${found.total} districts`
+      : `${found.items.length} district${found.items.length === 1 ? '' : 's'}`;
     const subtitle = [
       meta.generated_at ? `generated ${meta.generated_at}` : null,
       report.device && report.device.hostname ? report.device.hostname : null,
-      `from ${found.source}`
+      `from ${found.source}`,
+      found.capped ? `capped at ${DISTRICT_CAP}` : null,
+      models ? `${models} models not imported` : null
     ].filter(Boolean).join(' \u00b7 ');
 
     let page = createPage();
@@ -1096,24 +1157,13 @@ function downloadFile(name, content, mime) {
 // instead of bouncing), sampled into a CSS linear() easing so the browser animates it natively
 // rather than through a timer: the inspector drawer and the header hint, both transform/opacity
 // only, both on fixed or inline boxes, so neither reflows the canvas or moves a block.
-function springCurve({ stiffness = 220, damping = 26, mass = 1, samples = 48 } = {}) {
-  const w0 = Math.sqrt(stiffness / mass);
-  const zeta = damping / (2 * Math.sqrt(stiffness * mass));
-  // 220/26 is under-damped by construction and this copy is called with the defaults only, so the
-  // module's critical-damping fallback is deliberately not carried here.
-  const wd = w0 * Math.sqrt(1 - zeta * zeta);
-  const at = t => 1 - Math.exp(-zeta * w0 * t) *
-    (Math.cos(wd * t) + (zeta * w0 / wd) * Math.sin(wd * t));
-  let settle = 0.4;
-  for (let t = 0; t < 2; t += 0.005) if (Math.abs(1 - at(t)) > 0.0015) settle = t;
-  const duration = Math.round((settle + 0.06) * 1000);
-  const span = duration / 1000;
-  const stops = [];
-  for (let i = 0; i <= samples; i++) stops.push(+at((span * i) / samples).toFixed(4));
-  stops[0] = 0;
-  return { easing: `linear(${stops.join(', ')})`, duration };
-}
-const SPRING = springCurve();
+// 220/26, sampled. The tool needs exactly one string and never another parameter, so it holds the
+// constant rather than a solver: explorer/src/motion/spring.js stays the canonical implementation,
+// and scripts/test-motion.sh fails if this stops matching what the module computes.
+const SPRING = {
+  duration: 610,
+  easing: 'linear(0, 0.0159, 0.057, 0.115, 0.1834, 0.2572, 0.3326, 0.4069, 0.4783, 0.5452, 0.6071, 0.6634, 0.714, 0.759, 0.7986, 0.8332, 0.863, 0.8886, 0.9104, 0.9287, 0.944, 0.9567, 0.9671, 0.9756, 0.9825, 0.9879, 0.9922, 0.9955, 0.998, 0.9999, 1.0012, 1.0021, 1.0028, 1.0031, 1.0033, 1.0033, 1.0032, 1.003, 1.0028, 1.0026, 1.0023, 1.0021, 1.0019, 1.0016, 1.0014, 1.0012, 1.001, 1.0009, 1.0007)'
+};
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
 document.documentElement.style.setProperty('--spring', SPRING.easing);
 document.documentElement.style.setProperty('--spring-dur', SPRING.duration + 'ms');
@@ -1161,7 +1211,7 @@ NARROW.addEventListener('change', () => { sidebarOpen = !NARROW.matches; applySi
 applySidebar();
 
 // Load pre-arranged 5-Layer Stack Template
-function loadStackTemplate() {
+function loadStackTemplate(resetUndo = false) {
   pushUndo();
   suppressUndo = true;
   stage.innerHTML = '';
@@ -1207,11 +1257,12 @@ function loadStackTemplate() {
   });
   selectBlock(null);
   suppressUndo = false;
-  undoStack = [];   // the template is the starting point, not an edit to undo
-  redoStack = [];
+  // On first load the template is the starting point, not an edit to undo. Loaded from the button it
+  // is a replacement, and throwing the stack away there would make the previous sheet unrecoverable.
+  if (resetUndo) { undoStack = []; redoStack = []; }
 }
-document.getElementById('btnPresetStack').onclick = loadStackTemplate;
-loadStackTemplate();
+document.getElementById('btnPresetStack').onclick = () => loadStackTemplate(false);
+loadStackTemplate(true);
 
 // The canvas is the only thing that knows how wide it is; watch it rather than guess.
 if ('ResizeObserver' in window) new ResizeObserver(fitToWidth).observe(canvas);

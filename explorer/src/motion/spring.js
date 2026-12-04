@@ -18,7 +18,7 @@
  * without pulling the framework in, and exercised by `node --test` without a DOM.
  */
 
-export const MOTION = Object.freeze({ stiffness: 220, damping: 26, mass: 1, beat: 100 });
+export const MOTION = Object.freeze({ stiffness: 220, damping: 26, mass: 1 });
 
 /**
  * Solve the spring and sample it into a CSS `linear()` easing.

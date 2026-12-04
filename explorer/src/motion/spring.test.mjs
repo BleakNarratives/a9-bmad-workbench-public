@@ -40,10 +40,10 @@ test('an overdamped spring falls back instead of inventing an overshoot', () => 
   assert.equal(heavy.peak, 1);
 });
 
-test('the motion contract keeps its two beats', () => {
-  assert.equal(MOTION.beat, 100);
+test('the motion contract stays at 220/26', () => {
   assert.equal(MOTION.stiffness, 220);
   assert.equal(MOTION.damping, 26);
+  assert.equal(MOTION.mass, 1);
 });
 
 test('arrival is inert without a DOM or an element', () => {

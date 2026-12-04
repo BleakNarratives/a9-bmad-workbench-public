@@ -17,5 +17,6 @@ Two rules, and they are the reason this lives here rather than in the document t
   or mid-stagger is not rendered at the moment it is being read.
 - **Nothing runs on its own.** No loops, no idle drift, no pulse on a `stale` badge.
 
-`node --test explorer/src/motion/spring.test.mjs` covers the curve (8 tests). FolioLite carries an inlined copy of the same
+`node --test explorer/src/motion/spring.test.mjs` covers the curve (8 tests);
+`scripts/test-motion.sh` runs that and the parity pin together. FolioLite carries an inlined copy of the same
 math because it is a single file with no build step; this module is the canonical one.

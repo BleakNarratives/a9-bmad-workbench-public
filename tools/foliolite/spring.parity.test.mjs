@@ -1,11 +1,13 @@
 /**
- * Pins the spring inlined in tools/foliolite/index.html to the canonical module.
+ * Pins the spring constant in tools/foliolite/index.html to the canonical module.
  *
  * FolioLite is a single file with no build step, so it cannot import
- * explorer/src/motion/spring.js and carries a copy of that math instead. A copy is a promise to
- * drift, so this test extracts the inline function, runs it, and fails if it disagrees with the
- * module for any parameter set. Neither file is the source of truth on its own: the module is
- * canonical, and this is what stops the copy from lying about it.
+ * explorer/src/motion/spring.js. It used to carry a copy of the solver, which is two
+ * implementations of one curve and a test to keep them equal. It now carries the one string it
+ * actually needs, and this test fails if that string stops being what the module computes.
+ *
+ * Comparing a constant to a computation is a stronger check than comparing two computations: there
+ * is nothing here that can agree with itself.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,74 +15,45 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { springCurve as canonical } from '../../explorer/src/motion/spring.js';
+import { springCurve } from '../../explorer/src/motion/spring.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const HTML_PATH = join(here, 'index.html');
-const html = readFileSync(HTML_PATH, 'utf8');
+const html = readFileSync(join(here, 'index.html'), 'utf8');
+const canonical = springCurve();
 
-function extractFunction(source, name) {
-  const start = source.indexOf(`function ${name}(`);
-  if (start < 0) {
+const literal = (() => {
+  const match = html.match(/const SPRING = (\{[\s\S]*?\n\});/);
+  if (!match) {
     throw new Error(
-      `tools/foliolite/index.html no longer defines ${name}() — the inlined spring is gone, ` +
-      'so the parity pin has nothing to hold.'
+      'tools/foliolite/index.html no longer defines `const SPRING = {...}` — the parity pin has ' +
+      'nothing to hold.'
     );
   }
-  // Skip the parameter list first: it carries its own braces (`{ stiffness = 220 } = {}`), and a
-  // naive brace scan stops at the end of the destructuring instead of the end of the function.
-  let i = source.indexOf('(', start);
-  let paren = 0;
-  for (; i < source.length; i++) {
-    if (source[i] === '(') paren++;
-    else if (source[i] === ')' && --paren === 0) break;
-  }
-  const open = source.indexOf('{', i);
-  let depth = 0;
-  for (let j = open; j < source.length; j++) {
-    const c = source[j];
-    if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return source.slice(start, j + 1);
-  }
-  throw new Error(`unbalanced braces while reading ${name}() out of index.html`);
-}
+  return new Function(`return (${match[1]})`)();
+})();
 
-const inline = new Function(`return (${extractFunction(html, 'springCurve')})`)();
-
-// The inlined copy is a fixture for the one spring FolioLite uses, not a general solver: it drops
-// the module's critical-damping fallback because it is only ever called with 220/26. So parity is
-// pinned across the under-damped region, which is the only region both implementations claim.
-// The module's own tests still pin its overdamped fallback.
-const CASES = [
-  ['defaults', {}],
-  ['beats', { stiffness: 400, damping: 34 }],
-  ['hint', { stiffness: 120, damping: 20 }],
-  ['few samples', { samples: 12 }]
-];
-
-test('the inlined spring is still installed and used', () => {
-  assert.match(html, /const SPRING = springCurve\(\);/, 'index.html no longer calls springCurve()');
+test('the inlined spring is a constant, not a second solver', () => {
+  assert.ok(!html.includes('function springCurve'), 'index.html has grown a second implementation');
+  assert.ok(!html.includes('Math.sqrt(stiffness'), 'index.html is integrating the spring again');
   assert.match(html, /--spring-dur/, 'index.html no longer publishes --spring-dur');
+  assert.match(html, /--spring/, 'index.html no longer publishes --spring');
 });
 
-for (const [label, params] of CASES) {
-  test(`inline spring matches the module: ${label}`, () => {
-    const mine = inline(params);
-    const theirs = canonical(params);
-    assert.equal(
-      mine.easing, theirs.easing,
-      `easing drifted for ${label}: foliolite has ${mine.easing.slice(0, 80)}…, ` +
-      `explorer/src/motion/spring.js has ${theirs.easing.slice(0, 80)}…`
-    );
-    assert.equal(
-      mine.duration, theirs.duration,
-      `duration drifted for ${label}: ${mine.duration}ms inline vs ${theirs.duration}ms canonical`
-    );
-  });
-}
+test('the constant matches what the module computes', () => {
+  assert.equal(
+    literal.easing, canonical.easing,
+    'the inlined easing has drifted from explorer/src/motion/spring.js'
+  );
+  assert.equal(
+    literal.duration, canonical.duration,
+    `the inlined duration is ${literal.duration}ms, the module says ${canonical.duration}ms`
+  );
+});
 
-test('the inlined copy is not a stale snapshot of a different spring', () => {
-  const { easing, duration } = inline({});
-  assert.match(easing, /^linear\(0, /);
-  assert.ok(duration >= 500 && duration <= 700, `${duration}ms does not look like 220/26`);
+test('the constant is still the 220/26 curve and not a stale snapshot', () => {
+  assert.match(literal.easing, /^linear\(0, /);
+  assert.ok(literal.duration >= 500 && literal.duration <= 700, `${literal.duration}ms`);
+  const stops = literal.easing.replace(/^linear\(|\)$/g, '').split(',').map(Number);
+  assert.equal(stops.length, canonical.stops, 'stop count is a different sampling resolution');
+  assert.ok(Math.max(...stops) > 1 && Math.max(...stops) < 1.02, 'overshoot no longer reads as a spring');
 });
