@@ -70,6 +70,8 @@ than interrogated. Field guide and device rules: [`GEMINI.md`](GEMINI.md).
 | --- | --- |
 | [`tools/foliolite/index.html`](tools/foliolite/index.html) | **FolioLite** — a single-file visual document composer for assembling the brief's sheets: free-positioned blocks, a `.folio.json` project, self-contained `.md` export and print-to-PDF. Loads an `a9-report.json` as one district section per database (or scanned root), each with a render-sized hole, without touching the project format. No framework, no build step, no network, no store, so `D-9`/`D-10` do not gate it (`D-17`). Narrow screens get the inspector as a drawer; the credit stays on screen and never prints onto a sheet. |
 
+**Checks.** `scripts/test-motion.sh` runs both motion suites in one command — `explorer/src/motion/spring.test.mjs` and the parity pin at `tools/foliolite/spring.parity.test.mjs` — and exits non-zero if FolioLite's inlined copy drifts from the module.
+
 ## Not vendored here (located on the A9, 2026-12-04 audit)
 
 None of these are missing. They are **not mirrored into this repository**, and each has a confirmed
