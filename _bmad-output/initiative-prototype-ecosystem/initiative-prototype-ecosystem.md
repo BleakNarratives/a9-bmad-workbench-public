@@ -52,7 +52,7 @@ The solo developer can safely consolidate and navigate the local codebase on mod
 
 - **prd —** `_bmad-output/initiative-prototype-ecosystem/prd-local-codebase-workbench.md`, requirements, FR-1–FR-12, NFR-1–NFR-11, and SM-1.
 - **prd addendum —** `_bmad-output/initiative-prototype-ecosystem/prd-addendum.md`, “Newly locked product-owner decisions.”
-- **architecture amendment —** `_bmad-output/initiative-prototype-ecosystem/architecture-amendment-01-explorer-surface.md`, AMD-1 “Workbench Explorer Surface” (`proposed` 2026-12-04), which supersedes AD-7 and the NFR-1 presentation clause.
+- **architecture amendment —** `_bmad-output/initiative-prototype-ecosystem/architecture-amendment-01-explorer-surface.md`, AMD-1 “Workbench Explorer Surface” (`adopted` 2026-12-04), which supersedes AD-7 and the NFR-1 presentation clause.
 
 ## Notes
 

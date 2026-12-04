@@ -25,7 +25,7 @@
 - Brief source archaeology: not vendored here; expected alongside the product brief at `~/_bmad-output/initiative-prototype-ecosystem/brief-prototype-ecosystem/addendum.md` (path not independently confirmed).
 - Landscape and competitor research: not vendored here; on the A9 at `~/_bmad-output/prototype-ecosystem/prototype-ecosystem-landscape.md`.
 - Initiative: `initiative-prototype-ecosystem.md` (this directory).
-- Architecture amendment AMD-1: `architecture-amendment-01-explorer-surface.md` (`proposed` 2026-12-04).
+- Architecture amendment AMD-1: `architecture-amendment-01-explorer-surface.md` (`adopted` 2026-12-04).
 
 ## Current V1 PRD decisions and assumptions
 

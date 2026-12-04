@@ -5,8 +5,10 @@ amendment: AMD-1
 amends: _bmad-output/initiative-prototype-ecosystem/architecture-local-codebase-workbench.md
 initiative: _bmad-output/initiative-prototype-ecosystem/initiative-prototype-ecosystem.md
 prd: _bmad-output/initiative-prototype-ecosystem/prd-local-codebase-workbench.md
-status: proposed
+status: adopted
 created: 2026-12-04
+adopted: 2026-12-04
+adoption_record: initiative-memlog.md #25 — owner accepted AMD-1 with the §10 answers as written
 supersedes: [AD-7, AD-9/browser-exposure-clause, NFR-1/presentation-clause]
 extends: [AD-1, AD-2]
 reaffirms: [AD-3, AD-4, AD-5, AD-6, AD-8, AD-9/state-location-clause, FR-12]
@@ -14,6 +16,10 @@ binds: [R1, R3, R4, R5]
 ---
 
 # AMD-1 — The Explorer Surface
+
+**Adopted 2026-12-04** by the product owner, with the §10 answers accepted as written. AD-10–AD-14
+are the binding text; AD-7 and the PRD NFR-1 presentation clause are superseded. Adoption is
+recorded in `initiative-memlog.md` #25, in `ARCH_REVIEW_V1.md`, and at AD-7 in the spine.
 
 ## 1. Why this amendment exists
 
@@ -49,12 +55,12 @@ provenance, atomic state — is reaffirmed unchanged.
 | **AD-6** — Codex via `valet`, advisory-only on Termux | **UNCHANGED** — the Explorer cannot run an agent | AD-14 |
 | **AD-9**, state-location clause (state outside scanned roots) | **UNCHANGED** | — |
 
-Until this amendment is flipped to `adopted` by the product owner, AD-7 and the NFR-1 presentation
-clause remain the binding text.
+**Status: `adopted` 2026-12-04.** AD-7 and the NFR-1 presentation clause are no longer binding;
+AD-10–AD-14 are. The three §9 questions are resolved by §10 as adopted, so they are no longer open.
 
 ## 3. New invariants
 
-### AD-10 — Two first-class surfaces, one inventory [PROPOSED]
+### AD-10 — Two first-class surfaces, one inventory [ADOPTED]
 
 - **Binds:** R3, R4
 - **Supersedes:** AD-7
@@ -70,7 +76,7 @@ clause remain the binding text.
   collapsed behind a hover. An Explorer that cannot show a label must fail the parity test rather
   than display a cleaner-looking but dishonest inventory.
 
-### AD-11 — The Explorer reads only through the Workbench Read API [PROPOSED]
+### AD-11 — The Explorer reads only through the Workbench Read API [ADOPTED]
 
 - **Binds:** R1, R3, R4, R5
 - **Extends:** AD-1, AD-2
@@ -120,7 +126,7 @@ clause remain the binding text.
 Errors use a separate envelope (`{ "error": { "code", "message", "request_id" } }`) with no `data`
 field, so a client cannot mistake an error for an empty inventory.
 
-### AD-12 — Exposure is explicit and authenticated beyond loopback [PROPOSED]
+### AD-12 — Exposure is explicit and authenticated beyond loopback [ADOPTED]
 
 - **Binds:** R4, R5
 - **Supersedes:** AD-9's loopback-only browser clause
@@ -137,7 +143,7 @@ field, so a client cannot mistake an error for an empty inventory.
   The exposure mode in force is reported by `/api/v1/meta` and rendered in the Explorer footer, so
   the operator can always see whether they are local or exposed.
 
-### AD-13 — The presentation toolchain is build-time only [PROPOSED]
+### AD-13 — The presentation toolchain is build-time only [ADOPTED]
 
 - **Binds:** R4, R5
 - **Supersedes:** the NFR-1 presentation clause only
@@ -154,7 +160,7 @@ field, so a client cannot mistake an error for an empty inventory.
   auditable. Framework choice is a recorded decision (AMD-1-D1), not an invariant: swapping
   React for anything else that ships static assets does not require a new amendment.
 
-### AD-14 — The Explorer cannot mutate, execute, or leak [PROPOSED]
+### AD-14 — The Explorer cannot mutate, execute, or leak [ADOPTED]
 
 - **Binds:** R4, R5
 - **Reaffirms:** FR-12, NFR-9, NFR-10
@@ -224,11 +230,12 @@ These are contract tests for the future build. None are satisfied by a design do
 
 ## 7. Rollout
 
-1. **Now — `proposed`.** Doc-only. No frontend code exists and none is written under this status.
-2. **Owner sign-off** — accept, amend, or reject AMD-1; record the decision in
-   `initiative-memlog.md` and flip `status: proposed → adopted` in this file and AD-7's marker in
-   the spine.
-3. **Read API first** — `adapters/read_api/` with T-AMD1-1, -3, -4, -5, -6 green, still no UI.
+1. **Done — doc-only draft.** No frontend code was written while the amendment was `proposed`.
+2. **Done 2026-12-04 — owner sign-off.** Accepted with the §10 answers as written; the decision is
+   recorded in `initiative-memlog.md` #25, `status` is flipped here, AD-7's marker is updated in the
+   spine, and `ARCH_REVIEW_V1.md` is updated.
+3. **In progress — read API first.** `adapters/read_api/` skeleton is written: T-AMD1-1, -5 and -6
+   are green, T-AMD1-3 and -4 need the store bound to `core/`. Still no UI.
 4. **One panel, then parity** — ship a single truthful panel (root coverage), then work through
    FR-10/FR-11 read parity with T-AMD1-2 green at each step.
 5. **Bundle hardening** — T-AMD1-7, -8, digest footer, then the Explorer becomes the recommended
@@ -252,20 +259,26 @@ These are contract tests for the future build. None are satisfied by a design do
   a solo-maintainer budget. Owner may override without amending this document.
 - **AMD-1-D2 (proposed):** Exposure beyond loopback documented for tailnet or reverse-proxy TLS
   only; the workbench never terminates TLS itself.
-- **Open:** Is a bearer token sufficient, or does exposure require the tailnet to be the only
-  supported path? **Owner:** product owner. **Revisit:** before T-AMD1-6 is implemented. **Recommended answer:** §10 Q1.
-- **Open:** Does the Explorer need to show file *sizes and hashes* at all, or only names and
-  provenance? This bounds the browsing surface. **Owner:** product owner. **Revisit:** during
-  panel design. **Recommended answer:** §10 Q2.
-- **Open:** Minimum Python version (carried from PRD §9.2) still gates the read API's stdlib
-  feature use. **Owner:** product owner. **Revisit:** before `read_api` implementation. **Recommended answer:** §10 Q3.
+- **Resolved (adopted 2026-12-04):** Is a bearer token sufficient, or does exposure require the
+  tailnet to be the only supported path? **Answer:** §10 Q1 as written — a bearer token is required
+  beyond loopback; the tailnet is the only *documented* non-loopback path. Implemented by AD-12 and
+  T-AMD1-6.
+- **Resolved (adopted 2026-12-04):** Does the Explorer need to show file *sizes and hashes* at all,
+  or only names and provenance? **Answer:** §10 Q2 as written — size and mtime always,
+  `sha256_short` (12 hex) in lists, the full digest in detail, never contents. Implemented by
+  AD-11's list/detail split under AD-14.
+- **Resolved (adopted 2026-12-04):** Minimum Python version (carried from PRD §9.2) still gates the
+  read API's stdlib feature use. **Answer:** §10 Q3 as written — floor 3.11, tested on 3.14, no
+  3.12+ syntax or APIs.
 - **Open:** Does `explorer/dist/` being committed violate the repo's size discipline once assets
   grow past a few MB? **Owner:** architecture. **Revisit:** at first bundle over 5 MB.
 
-## 10. Recommended answers to the §9 questions (2026-12-04)
+## 10. Answers to the §9 questions (adopted 2026-12-04)
 
-**These are recommendations, not adopted decisions.** Adoption is a product-owner act: accept them
-and the amendment moves to `adopted`; reject one and the corresponding §9 question stays open.
+**Adopted as written by the product owner on 2026-12-04, together with this amendment.** They are
+binding: Q1 is implemented by AD-12 and T-AMD1-6, Q2 by AD-11's list/detail split under AD-14's
+content ban, Q3 by the `read_api` implementation floor. Changing any of them takes a new amendment,
+not an edit to this section.
 
 ### Q1 — Exposure auth: what should `--expose` require?
 

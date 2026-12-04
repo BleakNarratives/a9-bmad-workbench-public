@@ -180,7 +180,7 @@ The operator can open a browser view that reads the same SQLite index and JSONL 
 
 ### 5.1 Runtime and Platform
 
-- **NFR-1 — Dependency policy:** The primary scan, index, search, Terminal Map, comparison, and write-gate functions run using Python’s standard library only. The browser view must not require a third-party Python package. **[OPEN: minimum Python version to confirm.]** *(Presentation clause amended 2026-12-04 by [AMD-1](architecture-amendment-01-explorer-surface.md): the Explorer view layer may use a build-time JavaScript toolchain, and the runtime process remains standard-library. The amendment is `proposed`; this clause binds until it is `adopted`.)*
+- **NFR-1 — Dependency policy:** The primary scan, index, search, Terminal Map, comparison, and write-gate functions run using Python’s standard library only. The browser view must not require a third-party Python package. **[OPEN: minimum Python version to confirm.]** *(Presentation clause superseded 2026-12-04 by [AMD-1](architecture-amendment-01-explorer-surface.md), `adopted`: the Explorer view layer may use a build-time JavaScript toolchain, and the runtime process remains standard-library. The rest of NFR-1 binds unchanged.)*
 - **NFR-2 — Target platforms:** The product must run on the user’s Android Termux device and the chosen Chromebook Python environment. Platform-specific behavior and unavailable filesystem features must be reported rather than silently treated as success.
 - **NFR-3 — Offline behavior:** Core scanning, indexing, search, and terminal navigation work without network access. **[ASSUMPTION: all V1 state remains local and no telemetry or source paths are uploaded.]**
 

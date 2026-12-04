@@ -7,7 +7,7 @@ paradigm: hexagonal architecture
 scope: V1 local scan/index, terminal and browser consumers, Codex valet adapter, write gate, and benchmark
 status: adopted
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-12-04
 binds: [R1, R2, R3, R4, R5, R6]
 sources:
   - _bmad-output/initiative-prototype-ecosystem/initiative-prototype-ecosystem.md
@@ -75,13 +75,13 @@ flowchart LR
 - **Prevents:** The credential-setting launcher being mistaken for a file-write gate, or Codex shell writes bypassing the provenance contract.
 - **Rule:** Start V1 Codex through the user-selected `~/.local/bin/valet` entry point. Run Codex with a read-only filesystem sandbox and no approval path that can grant direct workspace writes. Expose one local stdio MCP write tool implemented by the workbench; it accepts the generic adapter request and routes all create/replace/delete operations through AD-5. Deny native file-change approvals and shell writes. If read-only sandbox enforcement or the required MCP tool cannot be verified on Termux, keep the adapter advisory-only and disable supported writes. Keep provider credentials out of subprocess environments where possible and never persist or log credential values. Normalize Codex-specific calls behind the generic adapter so Gemini CLI and other local CLIs can be added without changing core ports.
 
-### AD-7 — Terminal is complete; browser is read-only and local [ADOPTED]
+### AD-7 — Terminal is complete; browser is read-only and local [SUPERSEDED by AMD-1]
 
 - **Binds:** R3, R4
 - **Prevents:** A secondary view becoming a second inventory owner or adding a network-facing mutation route.
 - **Rule:** The terminal adapter owns scan, status, search/history, navigation, comparison, and provenance interactions. Search is case-insensitive substring matching over basename/path, sorted by normalized path with count and pagination; empty results are explicit. Project view shows its path and immediate children; deeper navigation is path-based. Partial/stale state is labeled; output works without color or a wide display. The browser serves read-only queries over the same SQLite state and current JSONL projection, binds only to `127.0.0.1`, and exposes no mutation or agent-run endpoint. Loss of the browser does not reduce CLI capability.
 
-> **Superseded 2026-12-04 by [AMD-1](architecture-amendment-01-explorer-surface.md).** AD-7 remains the binding text until that amendment is `adopted`. AD-10 replaces the two-surface split; AD-12 replaces the loopback-only clause. The read-only, same-state and no-mutation rules above carry forward unchanged into AD-14.
+> **SUPERSEDED 2026-12-04 by [AMD-1](architecture-amendment-01-explorer-surface.md), which is `adopted`.** AD-10 replaces the two-surface split; AD-12 replaces the loopback-only clause. The read-only, same-state and no-mutation rules above carry forward unchanged into AD-11 and AD-14, and the search/ordering and partial/stale-labelling rules above remain the parity contract AD-11 must match.
 
 ### AD-8 — Benchmark measures the same versioned workload [ADOPTED]
 
@@ -179,4 +179,4 @@ flowchart TD
 
 | Amendment | Title | Amends | Status | Date |
 | --- | --- | --- | --- | --- |
-| AMD-1 | [Workbench Explorer Surface](architecture-amendment-01-explorer-surface.md) | Supersedes AD-7 and AD-9's loopback clause; supersedes the PRD NFR-1 presentation clause for the view layer only; extends AD-1/AD-2 with AD-11; adds AD-10, AD-12, AD-13, AD-14. Reaffirms AD-3–AD-6, AD-8, AD-9 state-location clause and FR-12. | **proposed** — awaiting product-owner sign-off | 2026-12-04 |
+| AMD-1 | [Workbench Explorer Surface](architecture-amendment-01-explorer-surface.md) | Supersedes AD-7 and AD-9's loopback clause; supersedes the PRD NFR-1 presentation clause for the view layer only; extends AD-1/AD-2 with AD-11; adds AD-10, AD-12, AD-13, AD-14. Reaffirms AD-3–AD-6, AD-8, AD-9 state-location clause and FR-12. | **adopted** 2026-12-04 — owner accepted with the §10 answers as written | 2026-12-04 |

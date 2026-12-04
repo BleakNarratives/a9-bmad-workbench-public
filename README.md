@@ -1,10 +1,19 @@
 # a9-bmad-workbench-public — documentation hub
 
-This repository is the **documentation and decision hub** for the Local Codebase Workbench. It
-contains no application code yet. The Python implementation described here lives on the operator's
-Samsung Tab A9 (Termux) and is brought in through [component intake](_bmad-output/COMPONENT_INTAKE.md).
+This repository is the **documentation and decision hub** for the Local Codebase Workbench. The
+Python implementation described here lives on the operator's Samsung Tab A9 (Termux) and is brought
+in through [component intake](_bmad-output/COMPONENT_INTAKE.md). The one exception is a **transfer
+crate**: [`adapters/read_api/`](adapters/read_api/), the stdlib `GET`-only read API that AMD-1 AD-11
+requires. Its canonical home is `~/a9-bmad-workbench-v1/adapters/read_api/` on the A9; it is
+authored and tested here because its first contract tests need no device state, and it moves by
+copying the directory.
 
-Status as of **2026-12-04**: architecture spine `adopted`; Explorer surface **proposed** (AMD-1); doc set reconciled; `docs/` mirror removed (it had drifted). A device audit of the A9 (`~/bmad_v1_audit.txt`) has been read: the implementation, the sprint record and the three upstream briefs all exist on-device. See [Repos on the device](#repos-on-the-device-consolidation-evidence).
+Status as of **2026-12-04**: architecture spine `adopted`; **AMD-1 `adopted`** with its §10 answers
+taken as written (loopback unauthenticated / `--expose` needs a `0600` bearer token; sizes and
+hashes but never contents; Python floor 3.11); read API skeleton green on T-AMD1-1/-5/-6 and still
+no UI; doc set reconciled; `docs/` mirror removed (it had drifted). A device audit of the A9
+(`~/bmad_v1_audit.txt`) has been read: the implementation, the sprint record and the three upstream
+briefs all exist on-device. See [Repos on the device](#repos-on-the-device-consolidation-evidence).
 
 ## How to read this repo
 
@@ -17,13 +26,28 @@ Read in this order. Every document builds on the one above it.
 | 2 | [`prd-local-codebase-workbench.md`](_bmad-output/initiative-prototype-ecosystem/prd-local-codebase-workbench.md) | FR-1…FR-12, NFR-1…NFR-11, SM-1…SM-7 | final |
 | 3 | [`prd-addendum.md`](_bmad-output/initiative-prototype-ecosystem/prd-addendum.md) | Locked owner decisions: scan profile, gate contract, CLI rules | final |
 | 4 | [`architecture-local-codebase-workbench.md`](_bmad-output/initiative-prototype-ecosystem/architecture-local-codebase-workbench.md) | Spine: AD-1…AD-9 invariants, stack, structural seed | adopted |
-| 5 | [`architecture-amendment-01-explorer-surface.md`](_bmad-output/initiative-prototype-ecosystem/architecture-amendment-01-explorer-surface.md) | **AMD-1**: first-class read-only Explorer; supersedes AD-7 and the NFR-1 presentation clause | **proposed** |
+| 5 | [`architecture-amendment-01-explorer-surface.md`](_bmad-output/initiative-prototype-ecosystem/architecture-amendment-01-explorer-surface.md) | **AMD-1**: first-class read-only Explorer; supersedes AD-7 and the NFR-1 presentation clause | **adopted** 2026-12-04 |
 | 6 | [`arch-reconcile-ticket.md`](_bmad-output/initiative-prototype-ecosystem/arch-reconcile-ticket.md) · [`arch-reconcile-prd.md`](_bmad-output/initiative-prototype-ecosystem/arch-reconcile-prd.md) · [`arch-reconcile-brownfield.md`](_bmad-output/initiative-prototype-ecosystem/arch-reconcile-brownfield.md) | Gap analyses: ticket↔spine, PRD↔spine, spine↔actual local code | review record |
 | 7 | [`ARCH_REVIEW_V1.md`](_bmad-output/initiative-prototype-ecosystem/ARCH_REVIEW_V1.md) | Architecture gate results AD-1…AD-9 | review record |
 | 8 | [`V1_1_BACKLOG.md`](_bmad-output/initiative-prototype-ecosystem/V1_1_BACKLOG.md) | V1.1 epics and stories (3 epics, 6 stories) | ready |
 | 9 | [`BMAD_FINISHER_CHECKLIST.md`](_bmad-output/initiative-prototype-ecosystem/BMAD_FINISHER_CHECKLIST.md) | V1 closeout checklist and runtime telemetry | closeout |
 | 10 | [`initiative-memlog.md`](_bmad-output/initiative-prototype-ecosystem/initiative-memlog.md) · [`arch-memlog.md`](_bmad-output/initiative-prototype-ecosystem/arch-memlog.md) | Decision/requirement logs, newest entries at the end | log |
 | — | [`_bmad-output/COMPONENT_INTAKE.md`](_bmad-output/COMPONENT_INTAKE.md) | **Slot register** for components pulled in from the A9 | live |
+
+## The read API crate
+
+| File | Role |
+| --- | --- |
+| [`adapters/read_api/config.py`](adapters/read_api/config.py) | Exposure rules from AMD-1 §10 Q1: loopback default; `--expose` requires a `0600` owner-only token file; the token is compared with `secrets.compare_digest` and accepted only in `Authorization: Bearer`. |
+| [`adapters/read_api/store.py`](adapters/read_api/store.py) | Read-only store seam. `UnboundStore` reports `snapshot.status: "unavailable"` so nothing can be invented; `ReadOnlySqlite` opens `mode=ro` + `PRAGMA query_only` and exposes no write method. |
+| [`adapters/read_api/server.py`](adapters/read_api/server.py) | AD-11's twelve routes, the provenance envelope, the `GET`/`HEAD`/`OPTIONS` allowlist, `405` + error envelope for everything else, AD-12 headers. |
+| [`adapters/read_api/__main__.py`](adapters/read_api/__main__.py) | `python3 -m adapters.read_api [--port N] [--expose --token-file PATH]`. |
+| [`adapters/read_api/test_read_api.py`](adapters/read_api/test_read_api.py) | 30 `unittest` contract tests: `python3 -m unittest adapters.read_api.test_read_api -v`. |
+
+Green: **T-AMD1-1** (verb allowlist, no store write surface, read-only SQLite handle), **T-AMD1-5**
+(default bind `127.0.0.1`, `exposure: loopback` in meta), **T-AMD1-6** (`--expose` refuses without a
+`0600` token; bearer required; query-string tokens rejected). Open: T-AMD1-2/-3/-4 need the store
+bound to `core/`; T-AMD1-7/-8 need a bundle that does not exist yet.
 
 ## Not vendored here (located on the A9, 2026-12-04 audit)
 
@@ -50,15 +74,19 @@ The links here point at the flattened copies in `_bmad-output/initiative-prototy
 The audit found **six copies** of this document set on the A9, which is precisely the scattered-copy
 problem the PRD exists to solve (open question §9.5: which repo is canonical).
 
-**Caveat on this table.** Pass 1 was `-maxdepth 4` with a five-name filter. It never saw
-`/storage/emulated/0/ChronoScouts` (zero hits — and V1.1 Epic 2 depends on it), anything below depth
-4, or any directory size. Read it as partial coverage. See the coverage table in
-[`COMPONENT_INTAKE.md`](_bmad-output/COMPONENT_INTAKE.md#coverage-of-the-audit-so-far-honest-accounting)
-and pass 2: [`scripts/a9-audit-pass2.sh`](scripts/a9-audit-pass2.sh).
+**Caveat on this table.** Pass 1 was `-maxdepth 4` with a five-name filter, so it could not see below
+depth 4, any directory size, or `/storage/emulated/0/ChronoScouts` — which turns out not to exist at
+all; ChronoScouts is at `~/ChronoScouts` and on the microSD. Pass 2 followed: depth 6, 19 patterns,
+per-root counts, transcribed at
+[`_bmad-output/evidence/a9-audit-pass2.md`](_bmad-output/evidence/a9-audit-pass2.md) — 3,577 matches in
+`RECOVERY_ZONE`, 287 in `RootBase`, 1,701 on the microSD. `r26` (15 GB) plus `root_2026` (36 GB) make
+that 51 GB of scan target rather than the few GB this table implied. Both passes remain metadata-only,
+and pass 2 read no file contents. See the coverage table in
+[`COMPONENT_INTAKE.md`](_bmad-output/COMPONENT_INTAKE.md#coverage-of-the-audits-honest-accounting).
 
 | Path | Contains | Proposed role |
 | --- | --- | --- |
-| `~/a9-bmad-workbench-v1` | code (`core/`), `sprint-status.yaml`, `BUILD_STATE.md`, docs | **canonical implementation home** — this is the one with everything |
+| `~/a9-bmad-workbench-v1` | code (flat `core/`: `workbench_app.py`, `test_workbench.py`, `write_gate.py`), `state.db`, `event_log.jsonl`, `files_projection.jsonl`, `sprint-status.yaml`, `BUILD_STATE.md`, docs. **Git repo, `main`, remote `BleakNarratives/a9-bmad-workbench-v1`, 1 dirty file** | **canonical implementation home** — this is the one with everything, and the transfer channel is `git`, not copying files over the top |
 | `~/a9-bmad-workbench-public` | docs only, still carries the stale `docs/` mirror | **this repo's device clone** — pull to sync |
 | `~/bmad_handoff` | `DO_THIS.md` only | handoff note, fold in and retire |
 | `/storage/emulated/0/RootBase/bmad_handoff` | docs + `.bak` copies | snapshot, read-only |
@@ -84,3 +112,5 @@ slot, then it is wired.
 - **2026-12-04 (evidence)** — `sprint-status.yaml` received and vendored to `_bmad-output/evidence/`; 10/10 stories confirmed Completed. `BUILD_STATE.md` received: V1.1 Epics 1–3 adapters self-reported done, so `V1_1_BACKLOG.md` now carries a status correction. `workbench_concept.html` captured as the Explorer's starting aesthetic. AMD-1 §10 records recommended answers to all three open questions.
 - **2026-12-04 (pass 2)** — `scripts/a9-audit-pass2.sh` added: depth 6, 19 name patterns, state-DB / model-blob / port / git-remote inventory. Registers R-17…R-20 opened for ChronoScouts, `CCB_clean`, `workbench_architecture.md` and the Swarmulacrum manifest — all `unscanned`.
 - **2026-12-04 (later)** — A9 audit read. Corrected the record: `sprint-status.yaml`, the three upstream briefs and the implementation all **exist on-device** — they were never missing, only unmirrored. Added the consolidation table above and the priority paste queue in the intake register.
+- **2026-12-04 (adopted)** — AMD-1 adopted with the §10 answers as written; AD-7 marked `superseded`, the Amendment Register and `ARCH_REVIEW_V1.md` updated, adoption recorded in `initiative-memlog.md` #25 and `arch-memlog.md`. Added the `adapters/read_api/` skeleton (30 passing tests, after pruning four unreachable surfaces before transfer). Pass 2 also settled the layout question: the device uses a flat `core/`, so the read API is a new sibling adapter, not a package inside core.
+- **2026-12-04 (pass 2 complete)** — audit transcribed to `_bmad-output/evidence/a9-audit-pass2.md`: 3,577 / 287 / 1,701 matches, 51 GB on the microSD. Three record corrections — the `0.0.0.0:5173` launcher is *configured but not running* (empty port inventory), ChronoScouts was always at `~/ChronoScouts` and on the microSD rather than the root that was scanned, and the microSD's “model blobs” are tokenizer vocabs plus 135-byte placeholders. Also recorded: `a9-bmad-workbench-v1` has its own GitHub remote, so code lands there by commit (R-25), and every microSD state DB is `root:media_rw 0770` with unverified content access (R-28). Register extended to R-29.
