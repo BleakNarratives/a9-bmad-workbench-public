@@ -30,6 +30,7 @@ entry without a test or an explicit `Test: none — why`.
 | D-14 | SQLite is only ever opened as `file:...?mode=ro` with `PRAGMA query_only`, after an existence check. A 0-byte database is deleted as a phantom, not interrogated — and reported when it is. | `scripts/a9_report.py` (`describe_database`, `clean_phantoms`) | self-test: DB digest unchanged, phantom removed |
 | D-15 | Documents are a view of decisions and code. `DECISIONS.md` plus the tests is the source; epics, stories, memlogs and registers are generated or historical, and none of them is edited to record a new decision. | this file | n/a — process |
 | D-16 | `GEMINI.md` is tracked on the device, so `git status` stays clean and the device agent reads the same rules the repo does. | `GEMINI.md` | `git status --short` |
+| D-17 | FolioLite is a standalone document composer with no store, no network and no read-API dependency, so it does not wait on the store binding. Its credit lives in the app chrome and never prints onto a sheet: the operator's document is not a place for a signature. | `tools/foliolite/index.html` | browser pass 2026-12-04 (18 blocks, undo, resize, print rules, drawer) |
 
 ## Open
 

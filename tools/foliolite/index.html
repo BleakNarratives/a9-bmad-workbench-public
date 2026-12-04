@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<!--
+  FolioLite — a lightweight visual doc / PDF composer.
+
+  The principle: what is on the sheet is what prints. Presence and density are the product; the
+  chrome exists to get out of the way of the page.
+
+  Written as a partnership. The block model, the .folio.json project format, the template and the
+  overall shape are the operator's. The interaction review, print fidelity, snapshot undo and the
+  self-contained Markdown export were designed and tested with Buffy (Freebuff), who also wrote
+  the read-only API and the device report this tool sits beside. Honesty here is enforced by
+  DECISIONS.md and the tests, not by a promise.
+
+  2026 · no framework, no build step, no network.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="generator" content="FolioLite 0.2 — built with Buffy (Freebuff)" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FolioLite — Lightweight Visual Doc & PDF Composer</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --panel-2: #1f2430;
+    --border: #2c3344;
+    --text: #e6e9f2;
+    --muted: #8b95ad;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  /* Top Toolbar */
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    z-index: 20;
+  }
+  .brand {
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    font-size: 13px;
+    color: var(--accent);
+    margin-right: 8px;
+    text-transform: uppercase;
+  }
+  button, select, input[type="number"], input[type="color"] {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary {
+    background: var(--accent);
+    color: #081018;
+    font-weight: 700;
+    border-color: var(--accent);
+  }
+  button.danger:hover { border-color: var(--danger); color: var(--danger); }
+  .sep {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    margin: 0 2px;
+  }
+  .hint { color: var(--muted); font-size: 11px; margin-left: auto; }
+  .hint.warn { color: var(--danger); }
+  .byline {
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-left: 1px solid var(--border);
+    padding-left: 8px;
+    margin-right: 4px;
+  }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .credit {
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 1.55;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+    margin-top: auto;
+  }
+  .credit strong { color: var(--text); }
+  .scrim {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 25;
+  }
+  /* Narrow screens, i.e. the Tab A9 held upright: the inspector becomes a drawer over the canvas
+     instead of a column that eats a third of a viewport which cannot spare it. */
+  @media (max-width: 1100px) {
+    aside {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 288px;
+      z-index: 30;
+      transform: translateX(-100%);
+      transition: transform 0.18s ease;
+      box-shadow: 8px 0 24px rgba(0, 0, 0, 0.5);
+    }
+    body.sidebar-open aside { transform: none; }
+    main { padding: 14px; }
+    .hint { display: none; }
+    .hint.warn { display: inline; }
+  }
+  @media (min-width: 1101px) {
+    body.sidebar-collapsed aside { display: none; }
+    .scrim { display: none !important; }
+  }
+  /* Workspace Layout */
+  .workspace {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+  /* Inspector Sidebar */
+  aside {
+    width: 270px;
+    min-width: 240px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 12px;
+  }
+  aside h3 {
+    margin: 0 0 6px 0;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  label { color: var(--muted); font-size: 11px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  /* Canvas Area */
+  main {
+    flex: 1;
+    overflow: auto;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    background:
+      radial-gradient(circle at 1px 1px, #232836 1px, transparent 0);
+    background-size: 20px 20px;
+  }
+  /* Paginated Sheet (US Letter 8.5 x 11 ratio @ 96dpi = 816 x 1056) */
+  .sheet {
+    width: 816px;
+    height: 1056px;
+    background: #ffffff;
+    color: #111827;
+    position: relative;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .sheet.dark-theme {
+    background: #0b0e14;
+    color: #f3f4f6;
+  }
+  .sheet-badge {
+    position: absolute;
+    bottom: 10px;
+    right: 14px;
+    font-size: 10px;
+    opacity: 0.45;
+    pointer-events: none;
+    font-family: monospace;
+    z-index: 9999;
+  }
+  /* Free-positioned Blocks */
+  .block {
+    position: absolute;
+    border: 1px dashed transparent;
+    cursor: move;
+    user-select: none;
+  }
+  .block:hover { border-color: rgba(56, 189, 248, 0.5); }
+  .block.selected {
+    border: 1.5px solid var(--accent);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+  }
+  .block-text {
+    padding: 6px 8px;
+    outline: none;
+    cursor: text;
+    white-space: pre-wrap;
+    word-break: break-word;
+    min-width: 60px;
+    min-height: 24px;
+    user-select: text;
+  }
+  /* The clip lives on an inner frame so the resize handle is never hidden. */
+  .block-img .img-frame {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: inherit;
+  }
+  .block-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+  }
+  .resize-handle {
+    width: 12px;
+    height: 12px;
+    background: var(--accent);
+    border: 2px solid #081018;
+    border-radius: 50%;
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    cursor: nwse-resize;
+    display: none;
+  }
+  .block.selected .resize-handle { display: block; }
+  /* Print / Export to PDF */
+  @page { size: letter; margin: 0; }
+  @media print {
+    body { background: #fff; height: auto; overflow: visible; }
+    header, aside, .sheet-badge, .resize-handle { display: none !important; }
+    main { padding: 0; gap: 0; background: none; display: block; }
+    .sheet {
+      box-shadow: none;
+      margin: 0;
+      page-break-after: always;
+      break-after: page;
+    }
+    .sheet:last-child { page-break-after: auto; break-after: auto; }
+    .block { border: none !important; box-shadow: none !important; }
+    /* keep the dark page theme in the PDF instead of letting the browser drop it */
+    html, body, .sheet { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">FolioLite</span>
+  <span class="byline">built with Buffy</span>
+  <button id="btnSidebar" aria-expanded="true" title="toggle the inspector">◧ Inspector</button>
+  <button id="btnAddText">+ Text Block</button>
+  <button id="btnAddImg">+ Image</button>
+  <input type="file" id="imgInput" accept="image/*" multiple hidden />
+  <button id="btnAddPage">+ Page</button>
+  <button id="btnDelPage" title="removes the last page">− Last Page</button>
+  <div class="sep"></div>
+  <button id="btnPresetStack">Load 5-Layer Stack Template</button>
+  <button id="btnToggleTheme">Invert Page Bg</button>
+  <div class="sep"></div>
+  <button id="btnUndo" title="Ctrl/Cmd+Z">Undo</button>
+  <button id="btnRedo" title="Ctrl/Cmd+Shift+Z">Redo</button>
+  <div class="sep"></div>
+  <button id="btnSaveJson">Save .folio.json</button>
+  <button id="btnLoadJson">Open .folio.json</button>
+  <input type="file" id="jsonInput" accept=".json" hidden />
+  <button id="btnExportMd">Export .md</button>
+  <button class="primary" onclick="window.print()">Print / Save PDF</button>
+  <span class="hint">click a block to select · click again to type</span>
+</header>
+<div class="workspace">
+  <div class="scrim" id="scrim"></div>
+  <aside id="inspector">
+    <div>
+      <h3>Typography &amp; Kerning</h3>
+      <div class="field">
+        <label for="propFont">Font Family</label>
+        <select id="propFont">
+          <option value="Georgia, 'Times New Roman', serif">Editorial Serif (Georgia)</option>
+          <option value="'Inter', system-ui, -apple-system, sans-serif">Clean Sans (System UI)</option>
+          <option value="'JetBrains Mono', 'Fira Code', monospace">Technical Mono</option>
+          <option value="'Impact', 'Arial Black', sans-serif">Display Heavy</option>
+        </select>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="propSize">Size (px)</label>
+          <input type="number" id="propSize" min="8" max="140" value="16" />
+        </div>
+        <div class="field">
+          <label for="propWeight">Weight (100–900)</label>
+          <select id="propWeight">
+            <option value="300">300 Light</option>
+            <option value="400" selected>400 Regular</option>
+            <option value="500">500 Medium</option>
+            <option value="600">600 SemiBold</option>
+            <option value="700">700 Bold</option>
+            <option value="800">800 ExtraBold</option>
+            <option value="900">900 Black</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="propKern">Kerning / Letter Spacing: <span id="valKern">0.00</span>em</label>
+        <input type="range" id="propKern" min="-0.08" max="0.40" step="0.01" value="0" />
+      </div>
+      <div class="field">
+        <label for="propLine">Line Height: <span id="valLine">1.45</span></label>
+        <input type="range" id="propLine" min="0.9" max="2.4" step="0.05" value="1.45" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="propColor">Text Color</label>
+          <input type="color" id="propColor" value="#111827" />
+        </div>
+        <div class="field">
+          <label for="propAlign">Align</label>
+          <select id="propAlign">
+            <option value="left">Left</option>
+            <option value="center">Center</option>
+            <option value="right">Right</option>
+            <option value="justify">Justify</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h3>Box &amp; Image Geometry</h3>
+      <div class="field-row">
+        <div class="field">
+          <label for="propX">X (px)</label>
+          <input type="number" id="propX" />
+        </div>
+        <div class="field">
+          <label for="propY">Y (px)</label>
+          <input type="number" id="propY" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="propW">Width (px)</label>
+          <input type="number" id="propW" />
+        </div>
+        <div class="field">
+          <label for="propH">Height (px)</label>
+          <input type="number" id="propH" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="propFit">Image Fit / Corner Radius (px)</label>
+        <div class="field-row">
+          <select id="propFit">
+            <option value="cover">Cover (Crop)</option>
+            <option value="contain">Contain (Full)</option>
+          </select>
+          <input type="number" id="propRadius" min="0" max="60" value="8" />
+        </div>
+      </div>
+      <div class="field-row">
+        <button id="btnFront">Bring Front</button>
+        <button id="btnBack">Send Back</button>
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <button class="danger" id="btnDelete">Delete Selected Block</button>
+      </div>
+    </div>
+    <div class="credit">
+      <strong>FolioLite 0.2</strong> · no framework, no build, no network<br />
+      Built with <strong>Buffy</strong> (Freebuff) — interaction, print fidelity, undo and the
+      Markdown export reviewed and repaired in partnership.<br />
+      This credit stays on the screen and never prints onto a sheet.
+    </div>
+  </aside>
+  <main id="canvas"></main>
+</div>
+<script>
+const canvas = document.getElementById('canvas');
+let selectedBlock = null;
+let darkPages = false;
+let zCounter = 10;
+const DRAG_THRESHOLD = 4;        // px of movement before a click becomes a drag
+const UNDO_LIMIT = 60;
+let undoStack = [];
+let redoStack = [];
+let suppressUndo = false;
+
+function createPage() {
+  const page = document.createElement('div');
+  page.className = 'sheet' + (darkPages ? ' dark-theme' : '');
+  const badge = document.createElement('div');
+  badge.className = 'sheet-badge';
+  page.appendChild(badge);
+  canvas.appendChild(page);
+  renumberPages();
+  return page;
+}
+function renumberPages() {
+  const pages = [...canvas.querySelectorAll('.sheet')];
+  pages.forEach((s, i) => {
+    s.querySelector('.sheet-badge').textContent = `PAGE ${i + 1} · 8.5×11"`;
+  });
+  document.getElementById('btnDelPage').disabled = pages.length < 2;
+}
+function selectBlock(el) {
+  if (selectedBlock) selectedBlock.classList.remove('selected');
+  selectedBlock = el;
+  if (!el) return;
+  el.classList.add('selected');
+  syncInspector(el);
+}
+// --- undo -----------------------------------------------------------------------------------
+// Snapshot-based: the project format already describes everything on the page, so it is also the
+// undo format. Cheapest correct thing that survives a delete.
+function serialize() {
+  const data = { darkPages, pages: [] };
+  canvas.querySelectorAll('.sheet').forEach(s => {
+    const blocks = [...s.querySelectorAll('.block')].map(b => {
+      const base = {
+        type: b.dataset.type,
+        x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight,
+        z: b.style.zIndex
+      };
+      if (b.dataset.type === 'text') {
+        const t = b.querySelector('.block-text');
+        return {
+          ...base, text: t.innerText, font: t.style.fontFamily,
+          size: parseFloat(t.style.fontSize) || 14,
+          weight: t.style.fontWeight, kern: parseFloat(t.style.letterSpacing) || 0,
+          line: t.style.lineHeight, color: t.style.color, align: t.style.textAlign
+        };
+      }
+      const img = b.querySelector('img');
+      return {
+        ...base, src: img.src, fit: img.style.objectFit,
+        radius: parseInt(b.style.borderRadius, 10) || 0
+      };
+    });
+    data.pages.push(blocks);
+  });
+  return data;
+}
+function deserialize(data) {
+  suppressUndo = true;
+  try {
+    canvas.innerHTML = '';
+    darkPages = !!data.darkPages;
+    (data.pages || []).forEach(blocks => {
+      const p = createPage();
+      (blocks || []).forEach(b => {
+        if (b.type === 'text') addTextBlock(p, b);
+        else addImageBlock(p, b.src, b);
+      });
+    });
+    selectBlock(null);
+  } finally {
+    suppressUndo = false;
+  }
+}
+function pushUndo() {
+  if (suppressUndo) return;
+  undoStack.push(JSON.stringify(serialize()));
+  if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+  redoStack.length = 0;
+}
+function undo() {
+  if (!undoStack.length) return;
+  redoStack.push(JSON.stringify(serialize()));
+  deserialize(JSON.parse(undoStack.pop()));
+}
+function redo() {
+  if (!redoStack.length) return;
+  undoStack.push(JSON.stringify(serialize()));
+  deserialize(JSON.parse(redoStack.pop()));
+}
+document.addEventListener('keydown', (e) => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (!mod) return;
+  if (e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    e.shiftKey ? redo() : undo();
+  }
+});
+document.getElementById('btnUndo').onclick = undo;
+document.getElementById('btnRedo').onclick = redo;
+
+// --- inspector sync -------------------------------------------------------------------------
+function rgbToHex(rgb) {
+  const m = /rgba?\(([^)]+)\)/.exec(rgb || '');
+  if (!m) return /^#[0-9a-f]{6}$/i.test(rgb || '') ? rgb : '#111827';
+  const [r, g, b] = m[1].split(',').map(v => parseInt(v, 10));
+  return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
+}
+function numericWeight(w) {
+  if (w === 'normal') return '400';
+  if (w === 'bold') return '700';
+  return String(w);
+}
+function syncInspector(el) {
+  document.getElementById('propX').value = Math.round(el.offsetLeft);
+  document.getElementById('propY').value = Math.round(el.offsetTop);
+  document.getElementById('propW').value = Math.round(el.offsetWidth);
+  document.getElementById('propH').value = Math.round(el.offsetHeight);
+  if (el.dataset.type === 'text') {
+    const t = el.querySelector('.block-text');
+    const st = getComputedStyle(t);
+    const px = parseFloat(st.fontSize) || 14;
+    document.getElementById('propSize').value = Math.round(px * 10) / 10;
+    document.getElementById('propWeight').value = numericWeight(st.fontWeight);
+    const kernEm = (parseFloat(st.letterSpacing) || 0) / px;
+    document.getElementById('propKern').value = kernEm.toFixed(2);
+    document.getElementById('valKern').textContent = kernEm.toFixed(2);
+    const lh = (parseFloat(st.lineHeight) || px * 1.45) / px;
+    document.getElementById('propLine').value = lh.toFixed(2);
+    document.getElementById('valLine').textContent = lh.toFixed(2);
+    // These three were never synced before, so the sidebar lied about the selected block.
+    const fam = t.style.fontFamily || '';
+    const fontSel = document.getElementById('propFont');
+    [...fontSel.options].forEach(o => { o.selected = (o.value === fam); });
+    document.getElementById('propColor').value = rgbToHex(st.color);
+    document.getElementById('propAlign').value = st.textAlign || 'left';
+  } else {
+    const img = el.querySelector('img');
+    if (img) document.getElementById('propFit').value = img.style.objectFit || 'cover';
+    document.getElementById('propRadius').value = parseInt(el.style.borderRadius, 10) || 0;
+  }
+}
+
+// --- block interaction -----------------------------------------------------------------------
+function makeInteractive(block) {
+  const handle = document.createElement('div');
+  handle.className = 'resize-handle';
+  block.appendChild(handle);
+  block.addEventListener('mousedown', (e) => {
+    e.stopPropagation();
+    selectBlock(block);
+    if (e.target === handle) return;
+    // Once the caret is in the text, a mousedown is for selecting words, not dragging the box.
+    if (e.target.classList.contains('block-text') && document.activeElement === e.target) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origX = block.offsetLeft;
+    const origY = block.offsetTop;
+    let moved = false;
+    function onMove(ev) {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!moved) {
+        if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
+        moved = true;
+        pushUndo();               // record once, when the move becomes real
+      }
+      block.style.left = (origX + dx) + 'px';
+      block.style.top = (origY + dy) + 'px';
+      syncInspector(block);
+    }
+    function onUp() {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    }
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  });
+  handle.addEventListener('mousedown', (e) => {
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origW = block.offsetWidth;
+    const origH = block.offsetHeight;
+    let moved = false;
+    function onResize(ev) {
+      if (!moved) { moved = true; pushUndo(); }
+      block.style.width = Math.max(40, origW + ev.clientX - startX) + 'px';
+      block.style.height = Math.max(24, origH + ev.clientY - startY) + 'px';
+      syncInspector(block);
+    }
+    function onUp() {
+      window.removeEventListener('mousemove', onResize);
+      window.removeEventListener('mouseup', onUp);
+    }
+    window.addEventListener('mousemove', onResize);
+    window.addEventListener('mouseup', onUp);
+  });
+}
+function addTextBlock(page, opts = {}) {
+  const block = document.createElement('div');
+  block.className = 'block';
+  block.dataset.type = 'text';
+  block.style.left = (opts.x ?? 56) + 'px';
+  block.style.top = (opts.y ?? 56) + 'px';
+  block.style.width = (opts.w ?? 700) + 'px';
+  if (opts.h) block.style.height = opts.h + 'px';
+  block.style.zIndex = opts.z ?? ++zCounter;
+  const inner = document.createElement('div');
+  inner.className = 'block-text';
+  inner.contentEditable = 'true';
+  inner.textContent = opts.text ?? 'Double-click or type here...';
+  inner.style.fontFamily = opts.font ?? "'Inter', system-ui, sans-serif";
+  inner.style.fontSize = (opts.size ?? 15) + 'px';
+  inner.style.fontWeight = opts.weight ?? '400';
+  inner.style.letterSpacing = (opts.kern ?? 0) + 'em';
+  inner.style.lineHeight = opts.line ?? '1.5';
+  inner.style.color = opts.color ?? (darkPages ? '#f3f4f6' : '#111827');
+  inner.style.textAlign = opts.align ?? 'left';
+  block.appendChild(inner);
+  makeInteractive(block);
+  page.appendChild(block);
+  selectBlock(block);
+  return block;
+}
+function addImageBlock(page, src, opts = {}) {
+  const block = document.createElement('div');
+  block.className = 'block block-img';
+  block.dataset.type = 'image';
+  block.style.left = (opts.x ?? 56) + 'px';
+  block.style.top = (opts.y ?? 160) + 'px';
+  block.style.width = (opts.w ?? 340) + 'px';
+  block.style.height = (opts.h ?? 192) + 'px';
+  block.style.borderRadius = (opts.radius ?? 8) + 'px';
+  block.style.zIndex = opts.z ?? ++zCounter;
+  const frame = document.createElement('div');
+  frame.className = 'img-frame';
+  frame.style.borderRadius = 'inherit';
+  const img = document.createElement('img');
+  img.src = src;
+  img.style.objectFit = opts.fit ?? 'cover';
+  frame.appendChild(img);
+  block.appendChild(frame);
+  makeInteractive(block);
+  page.appendChild(block);
+  selectBlock(block);
+  return block;
+}
+// Toolbar Wiring
+canvas.addEventListener('mousedown', () => selectBlock(null));
+document.getElementById('btnAddPage').onclick = () => { pushUndo(); createPage(); };
+document.getElementById('btnDelPage').onclick = () => {
+  // Page 1 is the document: never deletable. The trailing page is never removed blind.
+  const pages = [...canvas.querySelectorAll('.sheet')];
+  if (pages.length < 2) {
+    flashHint('Page 1 is the document — it cannot be deleted.');
+    return;
+  }
+  const last = pages[pages.length - 1];
+  const count = last.querySelectorAll('.block').length;
+  if (count) {
+    const ok = window.confirm(
+      `The last page still holds ${count} block${count === 1 ? '' : 's'}. Delete it anyway?`
+    );
+    if (!ok) return;
+  }
+  pushUndo();
+  last.remove();
+  selectBlock(null);
+  renumberPages();
+};
+document.getElementById('btnAddText').onclick = () => {
+  const p = canvas.querySelector('.sheet') || createPage();
+  pushUndo();
+  addTextBlock(p);
+};
+document.getElementById('btnAddImg').onclick = () => document.getElementById('imgInput').click();
+document.getElementById('imgInput').onchange = (e) => {
+  const p = canvas.querySelector('.sheet') || createPage();
+  pushUndo();
+  [...e.target.files].forEach((file, idx) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => addImageBlock(p, ev.target.result, { x: 60 + idx*30, y: 120 + idx*30 });
+    reader.readAsDataURL(file);
+  });
+  e.target.value = '';
+};
+// Drag & Drop images directly onto any page
+canvas.addEventListener('dragover', (e) => e.preventDefault());
+canvas.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const sheet = e.target.closest('.sheet') || canvas.querySelector('.sheet') || createPage();
+  const rect = sheet.getBoundingClientRect();
+  pushUndo();
+  [...e.dataTransfer.files].filter(f => f.type.startsWith('image/')).forEach((file) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => addImageBlock(sheet, ev.target.result, {
+      x: Math.max(0, e.clientX - rect.left - 160),
+      y: Math.max(0, e.clientY - rect.top - 90)
+    });
+    reader.readAsDataURL(file);
+  });
+});
+// Inspector Controls — snapshot on focus so a whole typing burst is one undo step.
+document.getElementById('inspector').addEventListener('focusin', () => pushUndo());
+function updateSelectedText(fn) {
+  if (!selectedBlock || selectedBlock.dataset.type !== 'text') return;
+  fn(selectedBlock.querySelector('.block-text'));
+}
+document.getElementById('propFont').onchange = (e) => updateSelectedText(t => t.style.fontFamily = e.target.value);
+document.getElementById('propSize').oninput = (e) => updateSelectedText(t => t.style.fontSize = e.target.value + 'px');
+document.getElementById('propWeight').onchange = (e) => updateSelectedText(t => t.style.fontWeight = e.target.value);
+document.getElementById('propKern').oninput = (e) => {
+  document.getElementById('valKern').textContent = parseFloat(e.target.value).toFixed(2);
+  updateSelectedText(t => t.style.letterSpacing = e.target.value + 'em');
+};
+document.getElementById('propLine').oninput = (e) => {
+  document.getElementById('valLine').textContent = parseFloat(e.target.value).toFixed(2);
+  updateSelectedText(t => t.style.lineHeight = e.target.value);
+};
+document.getElementById('propColor').oninput = (e) => updateSelectedText(t => t.style.color = e.target.value);
+document.getElementById('propAlign').onchange = (e) => updateSelectedText(t => t.style.textAlign = e.target.value);
+['X','Y','W','H'].forEach(axis => {
+  document.getElementById('prop' + axis).oninput = (e) => {
+    if (!selectedBlock) return;
+    if (e.target.value === '') return;      // "" + "px" was silently ignored before
+    const v = e.target.value + 'px';
+    if (axis === 'X') selectedBlock.style.left = v;
+    if (axis === 'Y') selectedBlock.style.top = v;
+    if (axis === 'W') selectedBlock.style.width = v;
+    if (axis === 'H') selectedBlock.style.height = v;
+  };
+});
+document.getElementById('propFit').onchange = (e) => {
+  if (selectedBlock?.dataset.type === 'image') selectedBlock.querySelector('img').style.objectFit = e.target.value;
+};
+document.getElementById('propRadius').oninput = (e) => {
+  if (selectedBlock?.dataset.type === 'image') selectedBlock.style.borderRadius = e.target.value + 'px';
+};
+document.getElementById('btnFront').onclick = () => {
+  if (!selectedBlock) return;
+  pushUndo();
+  selectedBlock.style.zIndex = ++zCounter;
+};
+document.getElementById('btnBack').onclick = () => {
+  if (!selectedBlock) return;
+  pushUndo();
+  selectedBlock.style.zIndex = Math.max(1, (parseInt(selectedBlock.style.zIndex, 10) || 2) - 1);
+};
+document.getElementById('btnDelete').onclick = () => {
+  if (!selectedBlock) return;
+  pushUndo();
+  selectedBlock.remove();
+  selectedBlock = null;
+};
+// Invert the page, and take near-black/near-white text with it — otherwise the text vanishes.
+function luminance(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+document.getElementById('btnToggleTheme').onclick = () => {
+  pushUndo();
+  darkPages = !darkPages;
+  canvas.querySelectorAll('.sheet').forEach(s => s.classList.toggle('dark-theme', darkPages));
+  canvas.querySelectorAll('.block-text').forEach(t => {
+    const lum = luminance(rgbToHex(getComputedStyle(t).color));
+    if (darkPages && lum < 0.35) t.style.color = '#f3f4f6';
+    if (!darkPages && lum > 0.75) t.style.color = '#111827';
+  });
+};
+// Export .md — images travel as data URIs so the Markdown is actually self-contained.
+document.getElementById('btnExportMd').onclick = () => {
+  const lines = [];
+  canvas.querySelectorAll('.sheet').forEach((s, idx) => {
+    lines.push(`<!-- Page ${idx + 1} -->`);
+    [...s.querySelectorAll('.block')]
+      .sort((a, b) => a.offsetTop - b.offsetTop)
+      .forEach(b => {
+        if (b.dataset.type === 'text') {
+          lines.push(b.querySelector('.block-text').innerText.trim(), '');
+        } else {
+          const img = b.querySelector('img');
+          const src = img && img.getAttribute('src') ? img.getAttribute('src') : '';
+          lines.push(src ? `![image](${src})` : `<!-- empty image block ${b.offsetWidth}x${b.offsetHeight} -->`, '');
+        }
+      });
+  });
+  downloadFile('document.md', lines.join('\n'), 'text/markdown');
+};
+// Save / Load JSON project
+document.getElementById('btnSaveJson').onclick = () => {
+  downloadFile('layout.folio.json', JSON.stringify(serialize(), null, 2), 'application/json');
+};
+document.getElementById('btnLoadJson').onclick = () => document.getElementById('jsonInput').click();
+document.getElementById('jsonInput').onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = (ev) => {
+    pushUndo();
+    deserialize(JSON.parse(ev.target.result));
+  };
+  r.readAsText(f);
+};
+function downloadFile(name, content, mime) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+  a.download = name;
+  a.click();
+}
+// Transient message in the header; on narrow screens the warn state overrides the hidden hint.
+const hintEl = document.querySelector('.hint');
+const hintDefault = hintEl.textContent;
+let hintTimer = null;
+function flashHint(msg) {
+  hintEl.textContent = msg;
+  hintEl.classList.add('warn');
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => {
+    hintEl.textContent = hintDefault;
+    hintEl.classList.remove('warn');
+  }, 3000);
+}
+
+// Inspector drawer: in flow on desktop, overlaying on narrow screens.
+const NARROW = window.matchMedia('(max-width: 1100px)');
+let sidebarOpen = !NARROW.matches;
+const scrim = document.getElementById('scrim');
+function applySidebar() {
+  const narrow = NARROW.matches;
+  document.body.classList.toggle('sidebar-open', sidebarOpen && narrow);
+  document.body.classList.toggle('sidebar-collapsed', !sidebarOpen && !narrow);
+  scrim.style.display = sidebarOpen && narrow ? 'block' : 'none';
+  document.getElementById('btnSidebar').setAttribute('aria-expanded', String(sidebarOpen));
+}
+document.getElementById('btnSidebar').onclick = () => { sidebarOpen = !sidebarOpen; applySidebar(); };
+scrim.onclick = () => { sidebarOpen = false; applySidebar(); };
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && sidebarOpen && NARROW.matches) { sidebarOpen = false; applySidebar(); }
+});
+NARROW.addEventListener('change', () => { sidebarOpen = !NARROW.matches; applySidebar(); });
+applySidebar();
+
+// Load pre-arranged 5-Layer Stack Template
+function loadStackTemplate() {
+  pushUndo();
+  suppressUndo = true;
+  canvas.innerHTML = '';
+  const p1 = createPage();
+  addTextBlock(p1, {
+    x: 56, y: 46, w: 704,
+    text: 'STACK ARCHITECTURE // FIELD BRIEF',
+    font: "'JetBrains Mono', monospace", size: 12, weight: '700', kern: 0.22, color: '#0284c7'
+  });
+  addTextBlock(p1, {
+    x: 56, y: 74, w: 704,
+    text: 'From Human Keystroke to Simulated Market Proof',
+    font: "Georgia, serif", size: 32, weight: '800', kern: -0.02, line: '1.15'
+  });
+  addTextBlock(p1, {
+    x: 56, y: 162, w: 704,
+    text: 'Meboard captures human intent, repairs voice and typing friction in real time, and bridges devices at the edge. ChronoScouts pairs that human telemetry with falsifiable OSINT and market signals scored by strict Brier calibration. Automation DNA and the Vertical AI Boardroom mine those verified workflows into repeatable process blueprints and debate every strategic move across an adversarial council of domain agents. Market Sims stress-tests the resulting strategies inside multi-agent economic sandboxes before execution, while ModMind wires the entire stack together across mobile and desktop hardware through modular, hot-swappable model adapters.',
+    size: 13.5, weight: '400', line: '1.55'
+  });
+  const sections = [
+    { y: 315, title: '01 · MEBOARD', body: 'Adaptive reinforcement-learning keyboard, speech-to-text correction engine, AST-indexed codebase Sherpa, and observe-only cross-device screen bridge backed by local SQLite.' },
+    { y: 455, title: '02 · CHRONOSCOUTS', body: 'Autonomous scout pipelines sweeping filings, security advisories, and live streams—scored with strict Brier-skill calibration, leak checks, and permutation testing.' },
+    { y: 595, title: '03 · AUTOMATION DNA & VERTICAL AI BOARDROOM', body: 'Extracts real execution sequences, provenance tags, and failure boundaries from live workflows, then routes decisions through an adversarial multi-agent executive council.' },
+    { y: 745, title: '04 · MARKET SIMS', body: 'Zero-consequence economic war games where autonomous buyer, competitor, and allocator swarms stress-test assumptions via Monte Carlo sweeps before deployment.' },
+    { y: 885, title: '05 · MODMIND', body: 'Modular routing fabric and lightweight adapter shims uniting local edge models and frontier cloud engines across phones, tablets, and workstations.' }
+  ];
+  sections.forEach(sec => {
+    addTextBlock(p1, {
+      x: 56, y: sec.y, w: 430,
+      text: sec.title,
+      font: "'JetBrains Mono', monospace", size: 12, weight: '800', kern: 0.12, color: '#0284c7'
+    });
+    addTextBlock(p1, {
+      x: 56, y: sec.y + 22, w: 430,
+      text: sec.body,
+      size: 12.5, weight: '400', line: '1.42'
+    });
+    addTextBlock(p1, {
+      x: 505, y: sec.y, w: 255, h: 118,
+      text: '[ Drop ' + sec.title.split('· ')[1] + ' image here ]',
+      font: "'JetBrains Mono', monospace", size: 11, weight: '600', align: 'center', color: '#64748b'
+    });
+  });
+  selectBlock(null);
+  suppressUndo = false;
+  undoStack = [];   // the template is the starting point, not an edit to undo
+  redoStack = [];
+}
+document.getElementById('btnPresetStack').onclick = loadStackTemplate;
+loadStackTemplate();
+</script>
+</body>
+</html>

@@ -64,6 +64,12 @@ DDL by searching the workbench source for `CREATE TABLE` — which answers `sqli
 returning nothing when no database exists yet. A 0-byte `state.db` is reported and removed rather
 than interrogated. Field guide and device rules: [`GEMINI.md`](GEMINI.md).
 
+## Tools
+
+| Path | Role |
+| --- | --- |
+| [`tools/foliolite/index.html`](tools/foliolite/index.html) | **FolioLite** — a single-file visual document composer for assembling the brief's sheets: free-positioned blocks, a `.folio.json` project, self-contained `.md` export and print-to-PDF. No framework, no build step, no network, no store, so `D-9`/`D-10` do not gate it (`D-17`). Narrow screens get the inspector as a drawer; the credit stays on screen and never prints onto a sheet. |
+
 ## Not vendored here (located on the A9, 2026-12-04 audit)
 
 None of these are missing. They are **not mirrored into this repository**, and each has a confirmed
@@ -130,3 +136,4 @@ slot, then it is wired.
 - **2026-12-04 (adopted)** — AMD-1 adopted with the §10 answers as written; AD-7 marked `superseded`, the Amendment Register and `ARCH_REVIEW_V1.md` updated, adoption recorded in `initiative-memlog.md` #25 and `arch-memlog.md`. Added the `adapters/read_api/` skeleton (30 passing tests, after pruning four unreachable surfaces before transfer). Pass 2 also settled the layout question: the device uses a flat `core/`, so the read API is a new sibling adapter, not a package inside core.
 - **2026-12-04 (pass 2 complete)** — audit transcribed to `_bmad-output/evidence/a9-audit-pass2.md`: 3,577 / 287 / 1,701 matches, 51 GB on the microSD. Three record corrections — the `0.0.0.0:5173` launcher is *configured but not running* (empty port inventory), ChronoScouts was always at `~/ChronoScouts` and on the microSD rather than the root that was scanned, and the microSD's “model blobs” are tokenizer vocabs plus 135-byte placeholders. Also recorded: `a9-bmad-workbench-v1` has its own GitHub remote, so code lands there by commit (R-25), and every microSD state DB is `root:media_rw 0770` with unverified content access (R-28). Register extended to R-29.
 - **2026-12-04 (contract + report)** — All twelve read-API routes now run through the success path in tests via `StubBoundStore`, pinning the contract `store.py` documents (36 tests). `scripts/a9_report.py` replaces the raw-text audit with one `a9-report.json`: discovered databases, read-only URIs, DDL found in source, bounded row counts, reported phantoms. Added `DECISIONS.md` as the thin immutable decision log and `GEMINI.md` as the device-side contract.
+- **2026-12-04 (FolioLite)** — `tools/foliolite/index.html` added, reviewed in a real browser and repaired: text blocks could not be clicked into without dragging, image resize handles were clipped out of existence, print was not letter-accurate and emitted a trailing blank page, inverting the page left text invisible, there was no undo, and the `.md` export dropped every image. Also: `− Last Page` can no longer touch page 1 and asks before discarding a page that still holds blocks; the inspector is a drawer below 1100 px so the Tab A9 in portrait keeps its canvas. Recorded as `D-17`.
