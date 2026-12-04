@@ -202,6 +202,22 @@
     background: #0b0e14;
     color: #f3f4f6;
   }
+  /* Zoom-to-fit: the sheet is authored at 816 px and shown at whatever width the viewport can
+     afford. Only these two wrappers are scaled, so a block's left/top/width/height stay in sheet
+     pixels and a project saved on the A9 opens byte-identical on a desktop. */
+  #frame {
+    position: relative;
+    flex-shrink: 0;
+  }
+  #stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 816px;
+    transform-origin: top left;
+  }
+  #stage .sheet { margin: 0 0 28px 0; }
+  #stage .sheet:last-child { margin-bottom: 0; }
   .sheet-badge {
     position: absolute;
     bottom: 10px;
@@ -267,12 +283,16 @@
     body { background: #fff; height: auto; overflow: visible; }
     header, aside, .sheet-badge, .resize-handle { display: none !important; }
     main { padding: 0; gap: 0; background: none; display: block; }
-    .sheet {
+    /* print at true size: the fit transform exists for the screen only */
+    #frame { position: static; width: auto !important; height: auto !important; }
+    #stage { position: static; width: auto; transform: none !important; }
+    #stage .sheet {
       box-shadow: none;
       margin: 0;
       page-break-after: always;
       break-after: page;
     }
+    #stage .sheet:last-child { page-break-after: auto; break-after: auto; }
     .sheet:last-child { page-break-after: auto; break-after: auto; }
     .block { border: none !important; box-shadow: none !important; }
     /* keep the dark page theme in the PDF instead of letting the browser drop it */
@@ -407,13 +427,36 @@
       This credit stays on the screen and never prints onto a sheet.
     </div>
   </aside>
-  <main id="canvas"></main>
+  <main id="canvas"><div id="frame"><div id="stage"></div></div></main>
 </div>
 <script>
 const canvas = document.getElementById('canvas');
+const frame = document.getElementById('frame');
+const stage = document.getElementById('stage');
 let selectedBlock = null;
 let darkPages = false;
 let zCounter = 10;
+
+// --- zoom to fit -----------------------------------------------------------------------------
+// Coordinates are authored in sheet pixels and never rescaled. serialize() and the inspector both
+// read offsetLeft/offsetTop/offsetWidth, which are layout values and ignore a CSS transform, so the
+// same .folio.json is correct at every zoom level.
+const SHEET_W = 816, SHEET_H = 1056, SHEET_GAP = 28;
+let fitScale = 1;
+let fitPages = -1;
+function fitToWidth() {
+  const cs = getComputedStyle(canvas);
+  const avail = canvas.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  if (!(avail > 0)) return;
+  const n = stage.querySelectorAll('.sheet').length;
+  const next = Math.max(0.2, Math.min(1, avail / SHEET_W));
+  if (Math.abs(next - fitScale) < 0.001 && n === fitPages) return;
+  fitScale = next;
+  fitPages = n;
+  stage.style.transform = `scale(${next})`;
+  frame.style.width = (SHEET_W * next) + 'px';
+  frame.style.height = ((n ? n * SHEET_H + (n - 1) * SHEET_GAP : 0) * next) + 'px';
+}
 const DRAG_THRESHOLD = 4;        // px of movement before a click becomes a drag
 const UNDO_LIMIT = 60;
 let undoStack = [];
@@ -426,7 +469,7 @@ function createPage() {
   const badge = document.createElement('div');
   badge.className = 'sheet-badge';
   page.appendChild(badge);
-  canvas.appendChild(page);
+  stage.appendChild(page);
   renumberPages();
   return page;
 }
@@ -436,6 +479,7 @@ function renumberPages() {
     s.querySelector('.sheet-badge').textContent = `PAGE ${i + 1} · 8.5×11"`;
   });
   document.getElementById('btnDelPage').disabled = pages.length < 2;
+  fitToWidth();
 }
 function selectBlock(el) {
   if (selectedBlock) selectedBlock.classList.remove('selected');
@@ -478,7 +522,7 @@ function serialize() {
 function deserialize(data) {
   suppressUndo = true;
   try {
-    canvas.innerHTML = '';
+    stage.innerHTML = '';
     darkPages = !!data.darkPages;
     (data.pages || []).forEach(blocks => {
       const p = createPage();
@@ -585,8 +629,9 @@ function makeInteractive(block) {
         moved = true;
         pushUndo();               // record once, when the move becomes real
       }
-      block.style.left = (origX + dx) + 'px';
-      block.style.top = (origY + dy) + 'px';
+      // The pointer travels in screen pixels; the block moves in sheet pixels.
+      block.style.left = (origX + dx / fitScale) + 'px';
+      block.style.top = (origY + dy / fitScale) + 'px';
       syncInspector(block);
     }
     function onUp() {
@@ -605,8 +650,8 @@ function makeInteractive(block) {
     let moved = false;
     function onResize(ev) {
       if (!moved) { moved = true; pushUndo(); }
-      block.style.width = Math.max(40, origW + ev.clientX - startX) + 'px';
-      block.style.height = Math.max(24, origH + ev.clientY - startY) + 'px';
+      block.style.width = Math.max(40, origW + (ev.clientX - startX) / fitScale) + 'px';
+      block.style.height = Math.max(24, origH + (ev.clientY - startY) / fitScale) + 'px';
       syncInspector(block);
     }
     function onUp() {
@@ -715,8 +760,8 @@ canvas.addEventListener('drop', (e) => {
   [...e.dataTransfer.files].filter(f => f.type.startsWith('image/')).forEach((file) => {
     const reader = new FileReader();
     reader.onload = (ev) => addImageBlock(sheet, ev.target.result, {
-      x: Math.max(0, e.clientX - rect.left - 160),
-      y: Math.max(0, e.clientY - rect.top - 90)
+      x: Math.max(0, (e.clientX - rect.left) / fitScale - 160),
+      y: Math.max(0, (e.clientY - rect.top) / fitScale - 90)
     });
     reader.readAsDataURL(file);
   });
@@ -866,7 +911,7 @@ applySidebar();
 function loadStackTemplate() {
   pushUndo();
   suppressUndo = true;
-  canvas.innerHTML = '';
+  stage.innerHTML = '';
   const p1 = createPage();
   addTextBlock(p1, {
     x: 56, y: 46, w: 704,
@@ -914,6 +959,11 @@ function loadStackTemplate() {
 }
 document.getElementById('btnPresetStack').onclick = loadStackTemplate;
 loadStackTemplate();
+
+// The canvas is the only thing that knows how wide it is; watch it rather than guess.
+if ('ResizeObserver' in window) new ResizeObserver(fitToWidth).observe(canvas);
+window.addEventListener('resize', fitToWidth);
+fitToWidth();
 </script>
 </body>
 </html>

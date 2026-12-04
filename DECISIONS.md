@@ -31,6 +31,7 @@ entry without a test or an explicit `Test: none — why`.
 | D-15 | Documents are a view of decisions and code. `DECISIONS.md` plus the tests is the source; epics, stories, memlogs and registers are generated or historical, and none of them is edited to record a new decision. | this file | n/a — process |
 | D-16 | `GEMINI.md` is tracked on the device, so `git status` stays clean and the device agent reads the same rules the repo does. | `GEMINI.md` | `git status --short` |
 | D-17 | FolioLite is a standalone document composer with no store, no network and no read-API dependency, so it does not wait on the store binding. Its credit lives in the app chrome and never prints onto a sheet: the operator's document is not a place for a signature. | `tools/foliolite/index.html` | browser pass 2026-12-04 (18 blocks, undo, resize, print rules, drawer) |
+| D-18 | A FolioLite sheet is authored in sheet pixels (816 x 1056) and that is the only coordinate space. Fitting the viewport scales two wrapper elements, never the blocks, so a project saved on the Tab A9 opens byte-identical on a desktop. Print removes the transform and renders 1:1. | `tools/foliolite/index.html` (`fitToWidth`, `#frame`/`#stage`, `@media print`) | browser pass 2026-12-04 (800 px: 0 px overflow, 60 screen px = 67 sheet px at 0.893; PDF letter, 1 and 2 pages, 100% dark bleed) |
 
 ## Open
 
