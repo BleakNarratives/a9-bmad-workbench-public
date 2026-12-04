@@ -10,8 +10,9 @@ copying the directory.
 
 Status as of **2026-12-04**: architecture spine `adopted`; **AMD-1 `adopted`** with its §10 answers
 taken as written (loopback unauthenticated / `--expose` needs a `0600` bearer token; sizes and
-hashes but never contents; Python floor 3.11); read API skeleton green on T-AMD1-1/-5/-6 and still
-no UI; doc set reconciled; `docs/` mirror removed (it had drifted). A device audit of the A9
+hashes but never contents; Python floor 3.11); read API green on T-AMD1-1/-5/-6 and on all twelve
+routes through the success path against a bound-store stub, still no UI; doc set reconciled; `docs/`
+mirror removed (it had drifted). A device audit of the A9
 (`~/bmad_v1_audit.txt`) has been read: the implementation, the sprint record and the three upstream
 briefs all exist on-device. See [Repos on the device](#repos-on-the-device-consolidation-evidence).
 
@@ -32,6 +33,7 @@ Read in this order. Every document builds on the one above it.
 | 8 | [`V1_1_BACKLOG.md`](_bmad-output/initiative-prototype-ecosystem/V1_1_BACKLOG.md) | V1.1 epics and stories (3 epics, 6 stories) | ready |
 | 9 | [`BMAD_FINISHER_CHECKLIST.md`](_bmad-output/initiative-prototype-ecosystem/BMAD_FINISHER_CHECKLIST.md) | V1 closeout checklist and runtime telemetry | closeout |
 | 10 | [`initiative-memlog.md`](_bmad-output/initiative-prototype-ecosystem/initiative-memlog.md) · [`arch-memlog.md`](_bmad-output/initiative-prototype-ecosystem/arch-memlog.md) | Decision/requirement logs, newest entries at the end | log |
+| 11 | [`DECISIONS.md`](DECISIONS.md) | **The decision log**: numbered, immutable, one paragraph each, naming the file and test that implement it. New decisions go here, not in a memlog. | live |
 | — | [`_bmad-output/COMPONENT_INTAKE.md`](_bmad-output/COMPONENT_INTAKE.md) | **Slot register** for components pulled in from the A9 | live |
 
 ## The read API crate
@@ -42,12 +44,25 @@ Read in this order. Every document builds on the one above it.
 | [`adapters/read_api/store.py`](adapters/read_api/store.py) | Read-only store seam. `UnboundStore` reports `snapshot.status: "unavailable"` so nothing can be invented; `ReadOnlySqlite` opens `mode=ro` + `PRAGMA query_only` and exposes no write method. |
 | [`adapters/read_api/server.py`](adapters/read_api/server.py) | AD-11's twelve routes, the provenance envelope, the `GET`/`HEAD`/`OPTIONS` allowlist, `405` + error envelope for everything else, AD-12 headers. |
 | [`adapters/read_api/__main__.py`](adapters/read_api/__main__.py) | `python3 -m adapters.read_api [--port N] [--expose --token-file PATH]`. |
-| [`adapters/read_api/test_read_api.py`](adapters/read_api/test_read_api.py) | 30 `unittest` contract tests: `python3 -m unittest adapters.read_api.test_read_api -v`. |
+| [`adapters/read_api/test_read_api.py`](adapters/read_api/test_read_api.py) | 36 `unittest` contract tests, including all twelve routes through the success path: `python3 -m unittest adapters.read_api.test_read_api -v`. |
 
 Green: **T-AMD1-1** (verb allowlist, no store write surface, read-only SQLite handle), **T-AMD1-5**
 (default bind `127.0.0.1`, `exposure: loopback` in meta), **T-AMD1-6** (`--expose` refuses without a
-`0600` token; bearer required; query-string tokens rejected). Open: T-AMD1-2/-3/-4 need the store
-bound to `core/`; T-AMD1-7/-8 need a bundle that does not exist yet.
+`0600` token; bearer required; query-string tokens rejected). All twelve routes are also exercised
+through the success path against `StubBoundStore`, which pins the contract in `store.py`'s docstring
+— but a stub is not evidence: T-AMD1-2/-3/-4 still need the store bound to `core/`, and T-AMD1-7/-8
+need a bundle that does not exist yet.
+
+## The device report (`a9-report.json`)
+
+`bash scripts/a9-audit-pass2.sh` writes `~/a9-report.json` and prints the identical document on
+stdout, so a paste is exact. It replaces terminal scrollback as the evidence format for device
+state: sorted, capped, and with every cap recorded next to the list it capped. It **discovers**
+`*.db` / `*.sqlite` / `*.sqlite3` under `~/a9-bmad-workbench-v1` and `/storage/ED7B-AD5A` instead of
+assuming `./state.db`, opens each through `file:...?mode=ro` plus `PRAGMA query_only`, and finds the
+DDL by searching the workbench source for `CREATE TABLE` — which answers `sqlite3 state.db .schema`
+returning nothing when no database exists yet. A 0-byte `state.db` is reported and removed rather
+than interrogated. Field guide and device rules: [`GEMINI.md`](GEMINI.md).
 
 ## Not vendored here (located on the A9, 2026-12-04 audit)
 
@@ -114,3 +129,4 @@ slot, then it is wired.
 - **2026-12-04 (later)** — A9 audit read. Corrected the record: `sprint-status.yaml`, the three upstream briefs and the implementation all **exist on-device** — they were never missing, only unmirrored. Added the consolidation table above and the priority paste queue in the intake register.
 - **2026-12-04 (adopted)** — AMD-1 adopted with the §10 answers as written; AD-7 marked `superseded`, the Amendment Register and `ARCH_REVIEW_V1.md` updated, adoption recorded in `initiative-memlog.md` #25 and `arch-memlog.md`. Added the `adapters/read_api/` skeleton (30 passing tests, after pruning four unreachable surfaces before transfer). Pass 2 also settled the layout question: the device uses a flat `core/`, so the read API is a new sibling adapter, not a package inside core.
 - **2026-12-04 (pass 2 complete)** — audit transcribed to `_bmad-output/evidence/a9-audit-pass2.md`: 3,577 / 287 / 1,701 matches, 51 GB on the microSD. Three record corrections — the `0.0.0.0:5173` launcher is *configured but not running* (empty port inventory), ChronoScouts was always at `~/ChronoScouts` and on the microSD rather than the root that was scanned, and the microSD's “model blobs” are tokenizer vocabs plus 135-byte placeholders. Also recorded: `a9-bmad-workbench-v1` has its own GitHub remote, so code lands there by commit (R-25), and every microSD state DB is `root:media_rw 0770` with unverified content access (R-28). Register extended to R-29.
+- **2026-12-04 (contract + report)** — All twelve read-API routes now run through the success path in tests via `StubBoundStore`, pinning the contract `store.py` documents (36 tests). `scripts/a9_report.py` replaces the raw-text audit with one `a9-report.json`: discovered databases, read-only URIs, DDL found in source, bounded row counts, reported phantoms. Added `DECISIONS.md` as the thin immutable decision log and `GEMINI.md` as the device-side contract.

@@ -36,7 +36,7 @@ Summary of completed architecture checks (AD-1 through AD-9).
   allowlist on all 12 routes, no store write surface, read-only SQLite handle), **T-AMD1-5**
   (default bind `127.0.0.1`, `/api/v1/meta` reports `exposure: loopback`) and **T-AMD1-6**
   (`--expose` refuses on missing / group-readable / world-readable / directory / empty token files;
-  bearer required and query-string tokens rejected). 30 tests, green.
+  bearer required and query-string tokens rejected), and every route is exercised through the success path against a stub bound store, which pins the seam rather than satisfying T-AMD1-2/-3/-4. 36 tests, green.
 - **Not yet run:** T-AMD1-2 (parity), T-AMD1-3 (coverage honesty) and T-AMD1-4 (stale projection)
   need the canonical store bound to `core/`; T-AMD1-7 (offline render) and T-AMD1-8 (no content
   leak) need the committed bundle, which does not exist yet. A gate result is recorded here only

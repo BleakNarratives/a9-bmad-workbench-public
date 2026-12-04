@@ -339,6 +339,193 @@ class NoWriteTests(unittest.TestCase):
                     self.assertNotIn("data", payload)
 
 
+CONTRACT_METHODS = (
+    "roots",
+    "snapshots",
+    "snapshot_detail",
+    "changes",
+    "projects",
+    "project_detail",
+    "files",
+    "file_detail",
+    "events",
+    "conflicts",
+    "benchmarks",
+)
+
+
+class StubBoundStore(object):
+    """A bound store with canned rows for every method ``store.py`` documents.
+
+    This is the pin on that contract: if a route starts calling a method the docstring does not
+    list, or stops passing a filter through, these tests fail. It is deliberately dumb — no
+    SQLite, no fixtures — because it is testing the seam, not the database.
+    """
+
+    name = "stub"
+    bound = True
+
+    def __init__(self, state_dir="/nonexistent/workbench"):
+        self.state_dir = state_dir
+        self.calls = []
+
+    def _record(self, method, **kwargs):
+        self.calls.append((method, kwargs))
+
+    def snapshot(self):
+        return {
+            "id": "s3",
+            "status": "complete",
+            "is_latest_complete": True,
+            "superseded_by": None,
+        }
+
+    def projection(self):
+        return {"jsonl": "current", "watermark": "2026-12-04T07:00:00Z"}
+
+    def roots(self):
+        self._record("roots")
+        return [{"id": "r1", "path": "/storage/emulated/0/RootBase", "coverage": "complete"}]
+
+    def snapshots(self):
+        self._record("snapshots")
+        return [{"id": "s3", "taken_at": "2026-12-04T06:00:00Z", "coverage": "complete"}]
+
+    def snapshot_detail(self, snapshot_id):
+        self._record("snapshot_detail", snapshot_id=snapshot_id)
+        return {"id": snapshot_id, "coverage": "complete"} if snapshot_id == "s1" else None
+
+    def changes(self, snapshot_id):
+        self._record("changes", snapshot_id=snapshot_id)
+        if snapshot_id != "s1":
+            return None
+        return [{"path": "core/workbench_app.py", "change": "added"}]
+
+    def projects(self, root=None, q=None, cursor=None):
+        self._record("projects", root=root, q=q, cursor=cursor)
+        return [{"id": "p1", "name": "workbench"}], 1, None
+
+    def project_detail(self, project_id):
+        self._record("project_detail", project_id=project_id)
+        return {"id": project_id, "files": 12} if project_id == "p1" else None
+
+    def files(self, root=None, q=None, ext=None, cursor=None):
+        self._record("files", root=root, q=q, ext=ext, cursor=cursor)
+        rows = [
+            {
+                "id": "f1",
+                "path": "core/workbench_app.py",
+                "bytes": 4096,
+                "mtime": "2026-12-04T05:00:00Z",
+                "sha256_short": "0123456789ab",
+            }
+        ]
+        return rows, 1, None
+
+    def file_detail(self, file_id):
+        self._record("file_detail", file_id=file_id)
+        if file_id != "f1":
+            return None
+        return {"id": file_id, "path": "core/workbench_app.py", "sha256": "0" * 64}
+
+    def events(self, session=None, outcome=None, cursor=None):
+        self._record("events", session=session, outcome=outcome, cursor=cursor)
+        return [{"id": "e1", "outcome": "applied"}], 1, None
+
+    def conflicts(self):
+        self._record("conflicts")
+        return [{"id": "c1", "path": "core/write_gate.py"}]
+
+    def benchmarks(self):
+        self._record("benchmarks")
+        return [{"id": "b1", "seconds": 12.5, "peak_rss_kb": 48000}]
+
+
+class BoundStoreContractTests(unittest.TestCase):
+    """Every route through the success path — the only thing pinning store.py's contract."""
+
+    def setUp(self):
+        self.store = StubBoundStore()
+
+    def test_every_route_answers_200_with_the_provenance_envelope(self):
+        with running_server(store=self.store) as (_, base):
+            for path in ROUTE_PATHS:
+                status, _, body = http_request(base, "GET", path)
+                with self.subTest(path=path):
+                    self.assertEqual(status, 200)
+                    payload = json.loads(body)
+                    for key in (
+                        "schema_version",
+                        "generated_at",
+                        "snapshot",
+                        "projection",
+                        "page",
+                        "data",
+                    ):
+                        self.assertIn(key, payload)
+                    self.assertEqual(payload["snapshot"]["status"], "complete")
+                    self.assertIsNotNone(payload["data"])
+                    self.assertIn("count", payload["page"])
+                    self.assertNotIn("error", payload)
+
+    def test_all_eleven_inventory_methods_are_reached(self):
+        with running_server(store=self.store) as (_, base):
+            for path in ROUTE_PATHS:
+                http_request(base, "GET", path)
+        reached = {name for name, _ in self.store.calls}
+        self.assertEqual(reached, set(CONTRACT_METHODS))
+
+    def test_list_filters_reach_the_store_unchanged(self):
+        with running_server(store=self.store) as (_, base):
+            http_request(base, "GET", "/api/v1/files?root=/rb&q=gate&ext=.py&cursor=c9")
+            http_request(base, "GET", "/api/v1/projects?root=/rb&q=bench&cursor=c1")
+            http_request(base, "GET", "/api/v1/events?session=s-7&outcome=blocked&cursor=e1")
+        by_name = {}
+        for name, kwargs in self.store.calls:
+            by_name.setdefault(name, []).append(kwargs)
+        self.assertEqual(
+            by_name["files"][0], {"root": "/rb", "q": "gate", "ext": ".py", "cursor": "c9"}
+        )
+        self.assertEqual(
+            by_name["projects"][0], {"root": "/rb", "q": "bench", "cursor": "c1"}
+        )
+        self.assertEqual(
+            by_name["events"][0], {"session": "s-7", "outcome": "blocked", "cursor": "e1"}
+        )
+
+    def test_store_page_metadata_is_passed_through_not_recomputed(self):
+        store = StubBoundStore()
+        store.files = lambda root=None, q=None, ext=None, cursor=None: ([{"id": "f1"}], 41, "next")
+        with running_server(store=store) as (_, base):
+            status, _, body = http_request(base, "GET", "/api/v1/files")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["page"], {"count": 41, "returned": 1, "cursor": "next"})
+
+    def test_detail_routes_404_for_an_unknown_id(self):
+        with running_server(store=self.store) as (_, base):
+            for path in (
+                "/api/v1/snapshots/nope",
+                "/api/v1/snapshots/nope/changes",
+                "/api/v1/projects/nope",
+                "/api/v1/files/nope",
+            ):
+                status, _, body = http_request(base, "GET", path)
+                with self.subTest(path=path):
+                    self.assertEqual(status, 404)
+                    payload = json.loads(body)
+                    self.assertEqual(payload["error"]["code"], "not_found")
+                    self.assertNotIn("data", payload)
+
+    def test_meta_reports_a_bound_store_and_all_twelve_routes(self):
+        with running_server(store=self.store) as (_, base):
+            status, _, body = http_request(base, "GET", "/api/v1/meta")
+        self.assertEqual(status, 200)
+        meta = json.loads(body)["data"]
+        self.assertEqual(meta["store"], {"name": "stub", "bound": True})
+        self.assertEqual(meta["routes"], [name for name, _ in ROUTES])
+        self.assertEqual(len(meta["routes"]), 12)
+
+
 class EnvelopeAndHeaderTests(unittest.TestCase):
     """AD-11 provenance envelope and AD-12 response headers."""
 
