@@ -245,11 +245,20 @@
     border: 1px dashed transparent;
     cursor: move;
     user-select: none;
+    /* A drag that starts on a block belongs to the block, not to the canvas. */
+    touch-action: none;
   }
   .block:hover { border-color: rgba(56, 189, 248, 0.5); }
   .block.selected {
     border: 1.5px solid var(--accent);
     box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+  }
+  /* Bring the selected block to the front for the screen only. Its resize handle sits on the
+     block's corner, which neighbouring blocks overlap by a few pixels, and a handle you cannot
+     hit is not a handle. The model's z-index is untouched, so saving while selected is still
+     correct. */
+  @media screen {
+    .block.selected { z-index: 9999 !important; }
   }
   .block-text {
     padding: 6px 8px;
@@ -286,8 +295,14 @@
     bottom: -6px;
     cursor: nwse-resize;
     display: none;
+    touch-action: none;
   }
   .block.selected .resize-handle { display: block; }
+  /* A finger is not a cursor: 12 px is a miss. The visible dot stays small; the hit area grows. */
+  @media (pointer: coarse) {
+    .resize-handle { width: 18px; height: 18px; right: -9px; bottom: -9px; }
+    .resize-handle::before { content: ''; position: absolute; inset: -12px; border-radius: 50%; }
+  }
   /* Print / Export to PDF */
   @page { size: letter; margin: 0; }
   @media print {
@@ -478,6 +493,7 @@ function fitToWidth() {
   frame.style.height = ((n ? n * SHEET_H + (n - 1) * SHEET_GAP : 0) * next) + 'px';
 }
 const DRAG_THRESHOLD = 4;        // px of movement before a click becomes a drag
+const TOUCH_SLOP = 9;            // a finger wobbles; a tap must not become a 2 px nudge
 const UNDO_LIMIT = 60;
 let undoStack = [];
 let redoStack = [];
@@ -630,12 +646,17 @@ function makeInteractive(block) {
   const handle = document.createElement('div');
   handle.className = 'resize-handle';
   block.appendChild(handle);
-  block.addEventListener('mousedown', (e) => {
+  // Pointer events cover mouse, finger and stylus with one path. The listeners live on window for
+  // the drag itself so the pointer can leave the block; clientX/clientY are the same pixels either
+  // way, so the fit-scale division below is unchanged.
+  block.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
     selectBlock(block);
     if (e.target === handle) return;
-    // Once the caret is in the text, a mousedown is for selecting words, not dragging the box.
+    // Once the caret is in the text, a press is for selecting words, not dragging the box.
     if (e.target.classList.contains('block-text') && document.activeElement === e.target) return;
+    const slop = e.pointerType === 'mouse' ? DRAG_THRESHOLD : TOUCH_SLOP;
     const startX = e.clientX;
     const startY = e.clientY;
     const origX = block.offsetLeft;
@@ -645,7 +666,7 @@ function makeInteractive(block) {
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
       if (!moved) {
-        if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
+        if (Math.abs(dx) < slop && Math.abs(dy) < slop) return;
         moved = true;
         pushUndo();               // record once, when the move becomes real
       }
@@ -655,13 +676,17 @@ function makeInteractive(block) {
       syncInspector(block);
     }
     function onUp() {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (moved) swallowCompatClick();
     }
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   });
-  handle.addEventListener('mousedown', (e) => {
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
     const startX = e.clientX;
     const startY = e.clientY;
@@ -675,11 +700,14 @@ function makeInteractive(block) {
       syncInspector(block);
     }
     function onUp() {
-      window.removeEventListener('mousemove', onResize);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onResize);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (moved) swallowCompatClick();
     }
-    window.addEventListener('mousemove', onResize);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onResize);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   });
 }
 function addTextBlock(page, opts = {}) {
@@ -732,7 +760,15 @@ function addImageBlock(page, src, opts = {}) {
   return block;
 }
 // Toolbar Wiring
-canvas.addEventListener('mousedown', () => selectBlock(null));
+canvas.addEventListener('pointerdown', () => selectBlock(null));
+
+// A touch drag that ends over the text would otherwise drop a caret into it on the compat click.
+// Mouse is left exactly as it was: this only ever runs for a non-mouse pointer that moved.
+function swallowCompatClick() {
+  const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+  window.addEventListener('click', eat, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener('click', eat, true), 700);
+}
 document.getElementById('btnAddPage').onclick = () => { pushUndo(); createPage(); };
 document.getElementById('btnDelPage').onclick = () => {
   // Page 1 is the document: never deletable. The trailing page is never removed blind.
