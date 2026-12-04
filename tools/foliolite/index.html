@@ -889,10 +889,14 @@ function downloadFile(name, content, mime) {
   a.click();
 }
 // --- motion ----------------------------------------------------------------------------------
-// The Meboard landing page's pulse, at this scale: a single damped spring (stiffness 220, damping
-// 26, so zeta = 0.88 and it arrives instead of bouncing), sampled into a CSS linear() easing so the
-// browser animates it natively rather than through a timer. Two beats 100 ms apart, and nothing
-// that runs on its own: no loops, no idle drift, no hover bob.
+// Held to the chrome only, and inlined because this file has no build step. The canonical copy is
+// explorer/src/motion/spring.js. The sheet is the document and it is never animated: no fade, no
+// scale, no transform other than the fit wrapper's, so what you place is what you see and what
+// prints.
+// What is left uses the Meboard spring (stiffness 220, damping 26, zeta = 0.88, so it arrives
+// instead of bouncing), sampled into a CSS linear() easing so the browser animates it natively
+// rather than through a timer: the inspector drawer and the header hint, both transform/opacity
+// only, both on fixed or inline boxes, so neither reflows the canvas or moves a block.
 function springCurve({ stiffness = 220, damping = 26, mass = 1, samples = 48 } = {}) {
   const w0 = Math.sqrt(stiffness / mass);
   const zeta = damping / (2 * Math.sqrt(stiffness * mass));
@@ -910,7 +914,6 @@ function springCurve({ stiffness = 220, damping = 26, mass = 1, samples = 48 } =
   return { easing: `linear(${stops.join(', ')})`, duration };
 }
 const SPRING = springCurve();
-const BEAT = 100;                  // the gap between the loud element and the quiet one
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
 document.documentElement.style.setProperty('--spring', SPRING.easing);
 document.documentElement.style.setProperty('--spring-dur', SPRING.duration + 'ms');
@@ -1007,26 +1010,6 @@ function loadStackTemplate() {
   suppressUndo = false;
   undoStack = [];   // the template is the starting point, not an edit to undo
   redoStack = [];
-  announceTemplate();
-}
-// The sheet is the loud element and the page badge is the quiet one, BEAT apart. The stagger sits
-// at 0/100 ms rather than Meboard's 100/200 ms so the page is never briefly empty over the canvas.
-function announceTemplate() {
-  if (REDUCED.matches) return;
-  stage.querySelectorAll('.sheet').forEach(page => {
-    page.getAnimations().forEach(a => a.cancel());
-    page.animate(
-      [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }],
-      { duration: SPRING.duration, easing: SPRING.easing, fill: 'backwards' }
-    );
-    const badge = page.querySelector('.sheet-badge');
-    if (!badge) return;
-    badge.getAnimations().forEach(a => a.cancel());
-    badge.animate(
-      [{ opacity: 0 }, { opacity: 0.45 }],
-      { duration: 320, easing: SPRING.easing, fill: 'backwards', delay: BEAT }
-    );
-  });
 }
 document.getElementById('btnPresetStack').onclick = loadStackTemplate;
 loadStackTemplate();
