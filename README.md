@@ -68,7 +68,7 @@ than interrogated. Field guide and device rules: [`GEMINI.md`](GEMINI.md).
 
 | Path | Role |
 | --- | --- |
-| [`tools/foliolite/index.html`](tools/foliolite/index.html) | **FolioLite** — a single-file visual document composer for assembling the brief's sheets: free-positioned blocks, a `.folio.json` project, self-contained `.md` export and print-to-PDF. No framework, no build step, no network, no store, so `D-9`/`D-10` do not gate it (`D-17`). Narrow screens get the inspector as a drawer; the credit stays on screen and never prints onto a sheet. |
+| [`tools/foliolite/index.html`](tools/foliolite/index.html) | **FolioLite** — a single-file visual document composer for assembling the brief's sheets: free-positioned blocks, a `.folio.json` project, self-contained `.md` export and print-to-PDF. Loads an `a9-report.json` as one district section per database (or scanned root), each with a render-sized hole, without touching the project format. No framework, no build step, no network, no store, so `D-9`/`D-10` do not gate it (`D-17`). Narrow screens get the inspector as a drawer; the credit stays on screen and never prints onto a sheet. |
 
 ## Not vendored here (located on the A9, 2026-12-04 audit)
 

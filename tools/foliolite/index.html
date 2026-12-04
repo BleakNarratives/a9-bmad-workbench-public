@@ -336,6 +336,8 @@
   <button id="btnSaveJson">Save .folio.json</button>
   <button id="btnLoadJson">Open .folio.json</button>
   <input type="file" id="jsonInput" accept=".json" hidden />
+  <button id="btnLoadReport">Load a9-report.json</button>
+  <input type="file" id="reportInput" accept=".json,application/json" hidden />
   <button id="btnExportMd">Export .md</button>
   <button class="primary" onclick="window.print()">Print / Save PDF</button>
   <span class="hint">click a block to select · click again to type</span>
@@ -891,6 +893,155 @@ document.getElementById('jsonInput').onchange = (e) => {
   r.onload = (ev) => {
     pushUndo();
     deserialize(JSON.parse(ev.target.result));
+  };
+  r.readAsText(f);
+};
+
+// --- a9-report import -------------------------------------------------------------------------
+// A device report is a stack of districts, so it lands as one: a label, the facts that matter, and
+// a hole the size of a render. The .folio.json format is untouched — this only builds blocks, so
+// an imported sheet saves and reopens exactly like a hand-built one.
+//
+// The report has no `districts` key. Districts are derived from the first list it does have, in a
+// fixed order, and the sheet names the list it used so the mapping is never implicit:
+//   report.districts[]  →  databases.entries[]  →  roots[]
+const PER_PAGE = 6, ROW_PITCH = 140, ROW_HEIGHT = 118;
+
+function fmtBytes(n) {
+  if (!Number.isFinite(n)) return null;
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0, v = n;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v < 10 && i > 0 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+function baseName(p) {
+  return String(p || '').split('/').filter(Boolean).pop() || '';
+}
+function districtsFrom(report) {
+  const list = Array.isArray(report && report.districts) && report.districts.length
+    ? { source: 'districts', rows: report.districts }
+    : Array.isArray(report && report.databases && report.databases.entries) && report.databases.entries.length
+      ? { source: 'databases.entries', rows: report.databases.entries }
+      : Array.isArray(report && report.roots) && report.roots.length
+        ? { source: 'roots', rows: report.roots }
+        : null;
+  if (!list) return { source: null, items: [] };
+
+  const items = list.rows.map((row, i) => {
+    if (list.source === 'districts') {
+      const checks = Array.isArray(row.quarantine_checks) ? row.quarantine_checks.length : null;
+      const artifacts = Array.isArray(row.artifacts) ? row.artifacts.length : null;
+      return {
+        name: row.district_id || row.name || `district ${i + 1}`,
+        path: row.staging_dir || row.path || '',
+        facts: [row.spatial_tier, checks === null ? null : `${checks} quarantine checks`,
+          artifacts === null ? null : `${artifacts} artifacts`]
+      };
+    }
+    if (list.source === 'databases.entries') {
+      return {
+        name: baseName(row.path) || `database ${i + 1}`,
+        path: row.path || '',
+        facts: [
+          Number.isFinite(row.tables_total)
+            ? `${row.tables_total} table${row.tables_total === 1 ? '' : 's'}`
+            : null,
+          fmtBytes(row.bytes),
+          row.owner || null,
+          row.mode || null,
+          row.error ? `error: ${row.error}` : null
+        ]
+      };
+    }
+    return {
+      name: baseName(row.path) || row.path || `root ${i + 1}`,
+      path: row.path || '',
+      // An absent root says why once; the report's own note is the honest sentence for it.
+      facts: row.exists === false
+        ? [row.note || 'absent']
+        : [
+            Number.isFinite(row.matches) ? `${row.matches} matches` : null,
+            row.truncated ? `capped at ${row.shown}` : null,
+            row.note || null
+          ]
+    };
+  });
+  return { source: list.source, items };
+}
+function buildReportSheet(report, found) {
+  pushUndo();
+  const wasSuppressed = suppressUndo;
+  suppressUndo = true;
+  try {
+    stage.innerHTML = '';
+    const meta = report.report || {};
+    const title = `${found.items.length} district${found.items.length === 1 ? '' : 's'}`;
+    const subtitle = [
+      meta.generated_at ? `generated ${meta.generated_at}` : null,
+      report.device && report.device.hostname ? report.device.hostname : null,
+      `from ${found.source}`
+    ].filter(Boolean).join(' \u00b7 ');
+
+    let page = createPage();
+    let y = 46;
+    addTextBlock(page, {
+      x: 56, y, w: 704, text: 'A9 REPORT // DISTRICTS',
+      font: "'JetBrains Mono', monospace", size: 12, weight: '700', kern: 0.22, color: '#0284c7'
+    });
+    y += 28;
+    addTextBlock(page, {
+      x: 56, y, w: 704, text: title,
+      font: 'Georgia, serif', size: 30, weight: '800', kern: -0.02, line: '1.15'
+    });
+    y += 42;
+    addTextBlock(page, { x: 56, y, w: 704, text: subtitle, size: 12, weight: '400', line: '1.45' });
+    y += 52;
+
+    found.items.forEach((d, i) => {
+      if (y + ROW_HEIGHT > 1000) { page = createPage(); y = 56; }
+      const label = `${String(i + 1).padStart(2, '0')} \u00b7 ${d.name}`.toUpperCase();
+      addTextBlock(page, {
+        x: 56, y, w: 430, text: label,
+        font: "'JetBrains Mono', monospace", size: 12, weight: '800', kern: 0.12, color: '#0284c7'
+      });
+      addTextBlock(page, {
+        x: 56, y: y + 22, w: 430,
+        text: [d.facts.filter(Boolean).join(' \u00b7 '), d.path].filter(Boolean).join('\n'),
+        size: 12.5, weight: '400', line: '1.42'
+      });
+      addTextBlock(page, {
+        x: 505, y, w: 255, h: ROW_HEIGHT,
+        text: `[ Drop ${d.name} render here ]`,
+        font: "'JetBrains Mono', monospace", size: 11, weight: '600', align: 'center', color: '#64748b'
+      });
+      y += ROW_PITCH;
+    });
+    selectBlock(null);
+  } finally {
+    suppressUndo = wasSuppressed;
+  }
+}
+document.getElementById('btnLoadReport').onclick = () => document.getElementById('reportInput').click();
+document.getElementById('reportInput').onchange = (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = (ev) => {
+    let report;
+    try {
+      report = JSON.parse(ev.target.result);
+    } catch (err) {
+      flashHint('That file is not JSON — nothing was changed.');
+      return;
+    }
+    const found = districtsFrom(report);
+    if (!found.items.length) {
+      flashHint('No districts in that report — nothing was changed.');
+      return;
+    }
+    buildReportSheet(report, found);
+    flashHint(`${found.items.length} districts from ${found.source}.`);
   };
   r.readAsText(f);
 };
