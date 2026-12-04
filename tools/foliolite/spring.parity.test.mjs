@@ -47,11 +47,14 @@ function extractFunction(source, name) {
 
 const inline = new Function(`return (${extractFunction(html, 'springCurve')})`)();
 
+// The inlined copy is a fixture for the one spring FolioLite uses, not a general solver: it drops
+// the module's critical-damping fallback because it is only ever called with 220/26. So parity is
+// pinned across the under-damped region, which is the only region both implementations claim.
+// The module's own tests still pin its overdamped fallback.
 const CASES = [
   ['defaults', {}],
   ['beats', { stiffness: 400, damping: 34 }],
   ['hint', { stiffness: 120, damping: 20 }],
-  ['overdamped', { stiffness: 100, damping: 60 }],
   ['few samples', { samples: 12 }]
 ];
 

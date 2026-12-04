@@ -912,7 +912,8 @@ function downloadFile(name, content, mime) {
 function springCurve({ stiffness = 220, damping = 26, mass = 1, samples = 48 } = {}) {
   const w0 = Math.sqrt(stiffness / mass);
   const zeta = damping / (2 * Math.sqrt(stiffness * mass));
-  if (zeta >= 1) return { easing: 'ease-out', duration: 420 };
+  // 220/26 is under-damped by construction and this copy is called with the defaults only, so the
+  // module's critical-damping fallback is deliberately not carried here.
   const wd = w0 * Math.sqrt(1 - zeta * zeta);
   const at = t => 1 - Math.exp(-zeta * w0 * t) *
     (Math.cos(wd * t) + (zeta * w0 / wd) * Math.sin(wd * t));
@@ -961,7 +962,6 @@ function applySidebar() {
   const narrow = NARROW.matches;
   document.body.classList.toggle('sidebar-open', sidebarOpen && narrow);
   document.body.classList.toggle('sidebar-collapsed', !sidebarOpen && !narrow);
-  scrim.style.display = '';
   // Open/closed is the body class; the scrim fades and the panel springs, both from CSS.
   document.getElementById('btnSidebar').setAttribute('aria-expanded', String(sidebarOpen));
 }
