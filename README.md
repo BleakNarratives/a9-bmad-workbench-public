@@ -81,7 +81,6 @@ scripts/                      tests, proofs, device report and audit scripts
 tools/foliolite/              single-file document composer
 DECISIONS.md                  numbered decision log
 GEMINI.md                     device-side working agreement
-LLM/agent guidance            see GEMINI.md
 LICENSE                       MIT
 ```
 
