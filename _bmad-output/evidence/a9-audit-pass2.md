@@ -4,9 +4,9 @@
 
 ```text
 bash "$HOME/a9-audit-pass2.sh" \
-  /storage/emulated/0/ChronoScouts \
-  /storage/emulated/0/RECOVERY_ZONE \
-  /storage/emulated/0/RootBase \
+  /sdcard/ChronoScouts \
+  /sdcard/RECOVERY_ZONE \
+  RootBase \
   /storage/<SDCARD>
 ```
 
@@ -27,9 +27,9 @@ record has no hash behind it.
 
 | Root | Matches | Shown | Outcome |
 | --- | --- | --- | --- |
-| `/storage/emulated/0/ChronoScouts` | — | — | **SKIP: absent or unreadable.** The root does not exist. ChronoScouts is at `~/ChronoScouts` and at `/storage/<SDCARD>/r26/ChronoScouts/` — neither is a configured root today. |
-| `/storage/emulated/0/RECOVERY_ZONE` | 3,577 | first 200 | Largest single pile. Mostly Workbench/Code-City lineage: `CCB`, `CCB_clean`, `Code-City-Claude`, `CodeCity-Bench`, `Code-City-RR`, `modules/ccb_workbench_v1`. |
-| `/storage/emulated/0/RootBase` | 287 | first 200 | Confirms the flat `moto-a9-bmad-0001/core/` layout, `state.db`, and `bmad_handoff` + `.bak`. |
+| `/sdcard/ChronoScouts` | — | — | **SKIP: absent or unreadable.** The root does not exist. ChronoScouts is at `~/ChronoScouts` and at `/storage/<SDCARD>/r26/ChronoScouts/` — neither is a configured root today. |
+| `/sdcard/RECOVERY_ZONE` | 3,577 | first 200 | Largest single pile. Mostly Workbench/Code-City lineage: `CCB`, `CCB_clean`, `Code-City-Claude`, `CodeCity-Bench`, `Code-City-RR`, `modules/ccb_workbench_v1`. |
+| `RootBase` | 287 | first 200 | Confirms the flat `moto-a9-bmad-0001/core/` layout, `state.db`, and `bmad_handoff` + `.bak`. |
 | `/storage/<SDCARD>` | 1,701 | first 200 | `r26` 15 GB and `root_2026` 36 GB dominate. |
 
 ## Top-level sizes (abridged)
@@ -61,7 +61,7 @@ Under `/storage/<SDCARD>/r26`, every one is `-rwxrwx--- root media_rw`:
 | `Sleeve/ledger.db` | 28K | |
 | `Syntax-AI-CLI/{ingest.db, .nat/vault.db}` | 12K / 16K | also at `Syntax/Syntax-AI-CLI/` |
 
-`/storage/emulated/0/RootBase/moto-a9-bmad-0001/state.db` — **56K**, `u0_a233 media_rw`, the second
+`RootBase/moto-a9-bmad-0001/state.db` — **56K**, `u0_a233 media_rw`, the second
 copy of the canonical workbench state (R-15).
 
 ## Model blobs (all of them)
@@ -113,7 +113,7 @@ Header only: **nothing was listening** when pass 2 ran.
 - Paths deeper than the depth cap.
 - Names outside the pattern list.
 - Anything the OS refuses to list: shown as SKIP, never as "empty".
-- /storage/emulated/0/Android/{data,obb,media} are pruned on purpose: app caches, not your work.
+- /sdcard/Android/{data,obb,media} are pruned on purpose: app caches, not your work.
 - Running processes and open file handles.
 ```
 
@@ -122,7 +122,7 @@ Header only: **nothing was listening** when pass 2 ran.
 1. **The `0.0.0.0:5173` exposure is configured, not live.** The port inventory is empty, so
    `~/.shortcuts/codecity-workbench.sh` is a sitting risk and a broken script, not a running
    listener. Entry #24's "running on the tablet today" was wrong.
-2. **ChronoScouts was never missing.** `/storage/emulated/0/ChronoScouts` genuinely does not exist;
+2. **ChronoScouts was never missing.** `/sdcard/ChronoScouts` genuinely does not exist;
    the data is at `~/ChronoScouts` and on the microSD. R-17 closes.
 3. **The transfer channel for code is `git`.** `a9-bmad-workbench-v1` is a clone of its own GitHub
    repo on `main` with one dirty file, so the read API lands there by commit, not by copying files

@@ -16,10 +16,10 @@ where the gaps are:
 | Root | Pass-1 result | What the filter could not see |
 | --- | --- | --- |
 | `/storage/<SDCARD>/r26` | 16 shallow name-matches (`Kindred_r26`, `OutClaw`, `Whr-A9`, `Whr-A9-verification`, `Swarmulacrum/config`, `swarm_project`, `root_2026/…`) | everything below depth 4; no sizes; `WhorlBus` / `Swarmulacrum` internals |
-| `/storage/emulated/0/RECOVERY_ZONE` | 20 matches (`CCB_clean`, `Artificial-Criminal`, `data-channel-visualizer`, `slop_blocker_gate`, `STUBS`, `swarm_project`) | per-directory sizes; how many CCB versions exist; `three/workbench_architecture.md` contents |
-| `/storage/emulated/0/RootBase` | matches (`CodeCity-Bench`, `bmad_handoff` + `.bak`, `moto-a9-bmad-0001`, `modules/ccb_workbench_v1`) | `moto-a9-bmad-0001` code never digested; `.bak` drift unknown |
-| `/storage/emulated/0/ChronoScouts` | **zero hits** | **the whole root** — and V1.1 Epic 2 depends on `scout_rag_store.db` |
-| `/storage/emulated/0/Android/{data,obb}` | not scanned | app caches; now stated as a deliberate prune rather than left implicit |
+| `/sdcard/RECOVERY_ZONE` | 20 matches (`CCB_clean`, `Artificial-Criminal`, `data-channel-visualizer`, `slop_blocker_gate`, `STUBS`, `swarm_project`) | per-directory sizes; how many CCB versions exist; `three/workbench_architecture.md` contents |
+| `RootBase` | matches (`CodeCity-Bench`, `bmad_handoff` + `.bak`, `moto-a9-bmad-0001`, `modules/ccb_workbench_v1`) | `moto-a9-bmad-0001` code never digested; `.bak` drift unknown |
+| `/sdcard/ChronoScouts` | **zero hits** | **the whole root** — and V1.1 Epic 2 depends on `scout_rag_store.db` |
+| `/sdcard/Android/{data,obb}` | not scanned | app caches; now stated as a deliberate prune rather than left implicit |
 | anything below depth 4 | not scanned | `codebase_workbench/`, `.shortcuts/`, nested repos |
 | names outside the five | not scanned | ChronoScouts, WhorlBus, Code City, gate scripts, `*.db`, `*.gguf` |
 
@@ -30,9 +30,9 @@ It ran on the A9 at 2026-12-04T07:21:34Z against four roots; the transcription i
 
 | Root | Pass-2 matches | Outcome |
 | --- | --- | --- |
-| `/storage/emulated/0/ChronoScouts` | — | **SKIP: absent.** The root does not exist; ChronoScouts is at `~/ChronoScouts` and on the microSD (R-17). |
-| `/storage/emulated/0/RECOVERY_ZONE` | 3,577 | Largest single pile; 677 MB of it is one `gemini_backup_*` tree. |
-| `/storage/emulated/0/RootBase` | 287 | Confirms the flat `moto-a9-bmad-0001/core/` layout and its `state.db`. |
+| `/sdcard/ChronoScouts` | — | **SKIP: absent.** The root does not exist; ChronoScouts is at `~/ChronoScouts` and on the microSD (R-17). |
+| `/sdcard/RECOVERY_ZONE` | 3,577 | Largest single pile; 677 MB of it is one `gemini_backup_*` tree. |
+| `RootBase` | 287 | Confirms the flat `moto-a9-bmad-0001/core/` layout and its `state.db`. |
 | `/storage/<SDCARD>` | 1,701 | `r26` 15 GB + `root_2026` 36 GB: 51 GB of scan target, not the few GB implied above. |
 
 Each root printed only its first 200 matches, and the pass read no file contents, so none of this
@@ -76,7 +76,7 @@ slot to make something fit.
 
 ````text
 ### PASTE S4 read-api-skeleton
-origin: /data/data/com.termux/files/home/codebase_workbench/adapters/read_api/server.py
+origin: ~/codebase_workbench/adapters/read_api/server.py
 sha256: <sha256sum output>
 license: MIT | proprietary | UNKNOWN
 notes: one line on what it is
@@ -110,17 +110,17 @@ used as a directory name. The staging script must interpolate before it can rece
 | R-6 | `core/workbench_app.py` | S1–S3 (impl) | `~/a9-bmad-workbench-v1/core/workbench_app.py` | unknown | unknown | `located, not received` | The actual implementation every AD describes. Nothing can be verified against it yet. |
 | R-7 | `core/test_workbench.py` | S1–S3 (tests) | `~/a9-bmad-workbench-v1/core/test_workbench.py` | unknown | unknown | `located, not received` | Shows what is actually covered; determines whether T-AMD1-2 parity is testable. |
 | R-8 | `BUILD_STATE.md` | — (evidence) | `~/a9-bmad-workbench-v1/BUILD_STATE.md` | unknown | n/a | `located, not received` | Cheapest true picture of build state. |
-| R-9 | `V1_1_QUEUE.md` | — (evidence) | `~/V1_1_QUEUE.md`, `/storage/emulated/0/RootBase/V1_1_QUEUE.md` | unknown | n/a | `located, not received` | May diverge from `V1_1_BACKLOG.md`; reconcile before Epic 1. |
+| R-9 | `V1_1_QUEUE.md` | — (evidence) | `~/V1_1_QUEUE.md`, `RootBase/V1_1_QUEUE.md` | unknown | n/a | `located, not received` | May diverge from `V1_1_BACKLOG.md`; reconcile before Epic 1. |
 | R-10 | `workbench_concept.html` | **S5 (precedent)** | `~/CodeCity-Bench/docs/workbench_concept.html` (+ `CCB_clean`, `STUBS`, `Whr-A9/by_hash/8f1435c285ba_`) | unknown | unknown | `located, not received` | **An existing workbench UI concept.** Must be read before any Explorer panel design — it may already contain the layout intuition. |
 | R-11 | `codecity-workbench.sh`, `.workbench-web.log` | **S4 (precedent)** | `~/.shortcuts/` | unknown | unknown | `located, not received` | A web launcher already exists on the device. Must establish what it serves before building a read API, or `read_api` duplicates it. |
-| R-12 | `workbench.sh`, `workbench_v2.0.sh`, `workbench_v2.1.sh` | S1 (candidate) | `~/CodeCity-Bench/`, `/storage/emulated/0/RECOVERY_ZONE/CCB_clean/`, `~/swarm_project/` | unknown | unknown | `located, not received` | Three versions; the v2.1 is the latest. Do not assume linear history. |
+| R-12 | `workbench.sh`, `workbench_v2.0.sh`, `workbench_v2.1.sh` | S1 (candidate) | `~/CodeCity-Bench/`, `/sdcard/RECOVERY_ZONE/CCB_clean/`, `~/swarm_project/` | unknown | unknown | `located, not received` | Three versions; the v2.1 is the latest. Do not assume linear history. |
 | R-13 | `workbench_manifest.json` | S8 / S7 | `/storage/<SDCARD>/r26/Swarmulacrum/config/workbench_manifest.json` | unknown | unknown | `located, not received` | MicroSD-only. Possible WhorlBus/Code City linkage. |
 | R-14 | `~/workbench.py`, `ccb_workbench_v1`, `modules/ccb_workbench_v1` | S2 (candidate) | Termux home | unknown | unknown | `located, not received` | Version unknown vs R-6; hash both before choosing. |
-| R-15 | `moto-a9-bmad-0001/core/*` | S1–S3 (duplicate) | `/storage/emulated/0/RootBase/moto-a9-bmad-0001/core/` | unknown | unknown | `located, not received` | **Second copy of the implementation.** Fingerprint against R-6/R-7; do not merge blindly. |
-| R-16 | `QRD.md` (≥17 copies across home, `/storage/emulated/0`, microSD) | — (context) | `~/QRD.md`, `~/QRD/QRD.md`, `~/a9-cartographer/QRD.md`, `…/r26/QRD/QRD.md`, … | unknown | n/a | `located, not received` | Quick-reference notes. Read the root one first; the rest are likely forks. |
-| R-17 | ChronoScouts incl. `scout_rag_store.db` (32 KB) | S7 (Epic 2 input) | **`~/ChronoScouts`** (git, `BleakNarratives/ChronoScouts`, `main`, 4 dirty) and `/storage/<SDCARD>/r26/ChronoScouts/` | unknown | unknown | `located, metadata only` | Pass 1 scanned `/storage/emulated/0/ChronoScouts`, which does not exist; the data was always elsewhere. Neither found copy is a configured root today. Duplicate pair recorded at R-26. |
-| R-18 | `/storage/emulated/0/RECOVERY_ZONE/CCB_clean/workbench_v2.1.sh` + `CCB/andworkbench.sh` | S1 (candidate) | RECOVERY_ZONE | unknown | unknown | `unscanned` | Possible later versions of R-12; pass 1 saw the paths, never the contents. |
-| R-19 | `…/Artificial-Criminal/three/workbench_architecture.md` | S4 (precedent) | `/storage/emulated/0/RECOVERY_ZONE/Artificial-Criminal/three/` | unknown | unknown | `unscanned` | An architecture note for a workbench that pre-dates this spine. Compare before AD-11 is implemented. |
+| R-15 | `moto-a9-bmad-0001/core/*` | S1–S3 (duplicate) | `RootBase/moto-a9-bmad-0001/core/` | unknown | unknown | `located, not received` | **Second copy of the implementation.** Fingerprint against R-6/R-7; do not merge blindly. |
+| R-16 | `QRD.md` (≥17 copies across home, `/sdcard`, microSD) | — (context) | `~/QRD.md`, `~/QRD/QRD.md`, `~/a9-cartographer/QRD.md`, `…/r26/QRD/QRD.md`, … | unknown | n/a | `located, not received` | Quick-reference notes. Read the root one first; the rest are likely forks. |
+| R-17 | ChronoScouts incl. `scout_rag_store.db` (32 KB) | S7 (Epic 2 input) | **`~/ChronoScouts`** (git, `BleakNarratives/ChronoScouts`, `main`, 4 dirty) and `/storage/<SDCARD>/r26/ChronoScouts/` | unknown | unknown | `located, metadata only` | Pass 1 scanned `/sdcard/ChronoScouts`, which does not exist; the data was always elsewhere. Neither found copy is a configured root today. Duplicate pair recorded at R-26. |
+| R-18 | `/sdcard/RECOVERY_ZONE/CCB_clean/workbench_v2.1.sh` + `CCB/andworkbench.sh` | S1 (candidate) | RECOVERY_ZONE | unknown | unknown | `unscanned` | Possible later versions of R-12; pass 1 saw the paths, never the contents. |
+| R-19 | `…/Artificial-Criminal/three/workbench_architecture.md` | S4 (precedent) | `/sdcard/RECOVERY_ZONE/Artificial-Criminal/three/` | unknown | unknown | `unscanned` | An architecture note for a workbench that pre-dates this spine. Compare before AD-11 is implemented. |
 | R-20 | `…/r26/Swarmulacrum/config/workbench_manifest.json` | S8 / S7 | `/storage/<SDCARD>/r26/Swarmulacrum/config/` | unknown | unknown | `unscanned` | MicroSD; likely the WhorlBus / Code City linkage named in V1.1 Epic 3. |
 | R-21 | `BUILD_STATE.md` | S1–S3 (evidence) | `~/a9-bmad-workbench-v1/BUILD_STATE.md` | `da63c59abb80135e0f6438eb179015777e65cdf47915b6b044c038f969bcf299` | n/a | **`received`** | 6 chains, **all `[x]`** — including V1.1 Epics 1–3 (`adapter_gemini.py`, `adapter_chronoscouts.py`, `adapter_whorlbus.py`). Self-reported, not verified here. **Conflicts with `V1_1_BACKLOG.md status: ready`.** |
 | R-22 | `core/workbench_app.py` | S1–S3 (impl) | `~/a9-bmad-workbench-v1/core/workbench_app.py` | unknown | unknown | `partially received` | 366 lines; `class WorkbenchApp` (L185), `def main()` (L351). Shape only — **no read path confirmed**. Body still needed before AD-11. |
