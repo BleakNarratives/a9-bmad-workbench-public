@@ -39,7 +39,7 @@ bash scripts/a9-audit-pass2.sh --help
 exact.
 
 Databases are **discovered**, not assumed: every `*.db` / `*.sqlite` / `*.sqlite3` under
-`~/a9-bmad-workbench-v1` and `/storage/ED7B-AD5A` (depth 8, cap 200). The DDL is found by searching
+`~/a9-bmad-workbench-v1` and `/storage/<SDCARD>` (depth 8, cap 200). The DDL is found by searching
 the workbench source for `CREATE TABLE` / `CREATE INDEX` — that is the answer to
 `sqlite3 state.db .schema` returning nothing when no database has been created yet.
 

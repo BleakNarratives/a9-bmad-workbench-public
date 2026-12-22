@@ -457,7 +457,7 @@ def listening_ports():
 
 def storage():
     rows = []
-    for path in ("/storage/emulated/0", "/storage/ED7B-AD5A", os.path.expanduser("~")):
+    for path in ("/storage/emulated/0", os.environ.get("SDCARD_MOUNT", "/storage/emulated/0"), os.path.expanduser("~")):
         if not os.path.isdir(path):
             rows.append({"path": path, "exists": False})
             continue
@@ -563,7 +563,7 @@ def main(argv=None):
     parser.add_argument(
         "--workbench", default="~/a9-bmad-workbench-v1", help="workbench clone on this device"
     )
-    parser.add_argument("--sd", default="/storage/ED7B-AD5A", help="microSD mount to search for DBs")
+    parser.add_argument("--sd", default=os.environ.get("SDCARD_MOUNT", "/storage/emulated/0"), help="microSD mount to search for DBs (or set SDCARD_MOUNT)")
     parser.add_argument(
         "--root",
         action="append",

@@ -7,7 +7,7 @@ bash "$HOME/a9-audit-pass2.sh" \
   /storage/emulated/0/ChronoScouts \
   /storage/emulated/0/RECOVERY_ZONE \
   /storage/emulated/0/RootBase \
-  /storage/ED7B-AD5A
+  /storage/<SDCARD>
 ```
 
 **Coverage line, verbatim:**
@@ -27,10 +27,10 @@ record has no hash behind it.
 
 | Root | Matches | Shown | Outcome |
 | --- | --- | --- | --- |
-| `/storage/emulated/0/ChronoScouts` | — | — | **SKIP: absent or unreadable.** The root does not exist. ChronoScouts is at `~/ChronoScouts` and at `/storage/ED7B-AD5A/r26/ChronoScouts/` — neither is a configured root today. |
+| `/storage/emulated/0/ChronoScouts` | — | — | **SKIP: absent or unreadable.** The root does not exist. ChronoScouts is at `~/ChronoScouts` and at `/storage/<SDCARD>/r26/ChronoScouts/` — neither is a configured root today. |
 | `/storage/emulated/0/RECOVERY_ZONE` | 3,577 | first 200 | Largest single pile. Mostly Workbench/Code-City lineage: `CCB`, `CCB_clean`, `Code-City-Claude`, `CodeCity-Bench`, `Code-City-RR`, `modules/ccb_workbench_v1`. |
 | `/storage/emulated/0/RootBase` | 287 | first 200 | Confirms the flat `moto-a9-bmad-0001/core/` layout, `state.db`, and `bmad_handoff` + `.bak`. |
-| `/storage/ED7B-AD5A` | 1,701 | first 200 | `r26` 15 GB and `root_2026` 36 GB dominate. |
+| `/storage/<SDCARD>` | 1,701 | first 200 | `r26` 15 GB and `root_2026` 36 GB dominate. |
 
 ## Top-level sizes (abridged)
 
@@ -44,13 +44,13 @@ record has no hash behind it.
 `terminal_titans` 4.4M · `handoff` 1.7M · `src` 1.1M · `mrs_higgins_saas` 916K · `automation` 913K ·
 `${ROOTBASE_LOGS}` 808K · **`moto-a9-bmad-0001` 457K**.
 
-MicroSD (`/storage/ED7B-AD5A`): **`root_2026` 36G** · **`r26` 15G** · `rescue` 4.6G · `Music` 303M ·
+MicroSD (`/storage/<SDCARD>`): **`root_2026` 36G** · **`r26` 15G** · `rescue` 4.6G · `Music` 303M ·
 `Download` 101M · `DCIM` 41M · `Pictures` 19M · `Movies` 11M · `Android` 2.3M · `damian_studio` 1.2M ·
 `Documents` 384K · **`heretic2_stage` 128K**.
 
 ## State databases (selected)
 
-Under `/storage/ED7B-AD5A/r26`, every one is `-rwxrwx--- root media_rw`:
+Under `/storage/<SDCARD>/r26`, every one is `-rwxrwx--- root media_rw`:
 
 | DB | Size | Note |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ copy of the canonical workbench state (R-15).
 
 ## Model blobs (all of them)
 
-Under `/storage/ED7B-AD5A/r26/tools/llama_native/models/`: 17 files, every one a **`ggml-vocab-*`
+Under `/storage/<SDCARD>/r26/tools/llama_native/models/`: 17 files, every one a **`ggml-vocab-*`
 tokenizer vocabulary** (613K–11M). The three files that look like models are placeholders:
 
 | Path | Size |
@@ -131,5 +131,5 @@ Header only: **nothing was listening** when pass 2 ran.
    what AD-8's baseline means.
 5. **No usable local model exists on the card** — vocabularies and 135-byte placeholders.
 6. **The microSD may be unreadable in content.** Every state DB there is `root:media_rw 0770`:
-   metadata listed, contents not read. If `/storage/ED7B-AD5A` becomes a scan root, expect
+   metadata listed, contents not read. If `/storage/<SDCARD>` becomes a scan root, expect
    permission-denied subtrees and `partial` coverage (AD-4), never a clean `complete`.
